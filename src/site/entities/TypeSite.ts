@@ -1,0 +1,5 @@
+export enum TypeSite {
+  SKETCH = 'RASCUNHO',
+  TEMPLATE = 'TEMPLATE',
+  POSTED_PAGE = 'PAGINA_POSTADA',
+}

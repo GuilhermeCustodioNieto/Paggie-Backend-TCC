@@ -1,0 +1,77 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import { UserModule } from './user/user.module';
+import { DatabaseModule } from './database.module';
+import { AdminModule } from './admin/admin.module';
+import { EmailModule } from './email/email.module';
+import { SellerModule } from './seller/seller.module';
+import { PlansModule } from './plans/plans.module';
+import { AccessLevelModule } from './access-level/access-level.module';
+import { ProductsModule } from './products/products.module';
+import { OrderItemModule } from './order-item/order-item.module';
+import { OrdersModule } from './orders/orders.module';
+import { ReviewModule } from './review/review.module';
+import { ReportModule } from './report/report.module';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from './config/security/JwtAuthGuard';
+import { StatusGuard } from './config/security/StatusGuard';
+import { FreightModule } from './freight/freight.module';
+import { CartModule } from './cart/cart.module';
+import { CartItemsModule } from './cart-items/cart-items.module';
+import { PagesModule } from './pages/pages.module';
+import { ComponentsModule } from './components/components.module';
+import { BusinessModule } from './business/business.module';
+import { CategoryModule } from './category/category.module';
+import { BusinessEvaluationModule } from './business-evaluation/business-evaluation.module';
+import { BusinessReportModule } from './business-report/business-report.module';
+import { SiteModule } from './site/site.module';
+import { ComponentDataModule } from './component-data/component-data.module';
+import { PaggieReviewsModule } from './paggie-reviews/paggie-reviews.module';
+import { ProductReviewsModule } from './product-reviews/product-reviews.module';
+
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    DatabaseModule,
+    JwtModule.registerAsync({
+      global: true,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.getOrThrow('JWT_SECRET'),
+        signOptions: { expiresIn: '30d' },
+      }),
+    }),
+    UserModule,
+    AdminModule,
+    EmailModule,
+    SellerModule,
+    PlansModule,
+    AccessLevelModule,
+    ProductsModule,
+    OrderItemModule,
+    OrdersModule,
+    ReviewModule,
+    ReportModule,
+    FreightModule,
+    CartModule,
+    CartItemsModule,
+    PagesModule,
+    ComponentsModule,
+    BusinessModule,
+    CategoryModule,
+    BusinessEvaluationModule,
+    BusinessReportModule,
+    SiteModule,
+    ComponentDataModule,
+    PaggieReviewsModule,
+    ProductReviewsModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: StatusGuard },
+    // RolesGuard fica por endpoint via @UseGuards(RolesGuard)
+  ],
+})
+export class AppModule {}

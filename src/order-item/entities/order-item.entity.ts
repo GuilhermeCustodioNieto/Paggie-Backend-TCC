@@ -1,0 +1,38 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  OneToOne,
+} from 'typeorm';
+import { ApiProperty } from '@nestjs/swagger';
+import { Product } from '../../products/entities/product.entity';
+import { Order } from '../../orders/entities/order.entity';
+import { ProductReview } from 'src/product-reviews/entities/product-review.entity';
+
+@Entity('order_items')
+export class OrderItem {
+  @ApiProperty({ example: 'uuid-do-item' })
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @ApiProperty({ type: () => Product, description: 'Produto associado' })
+  @ManyToOne(() => Product, { nullable: false, eager: true })
+  @JoinColumn({ name: 'product_id' })
+  produto: Product;
+
+  @ApiProperty({ example: 1 })
+  @Column('int')
+  quantidade: number;
+  @ApiProperty({ example: 99.9 })
+  @Column('decimal', { precision: 10, scale: 2 })
+  precoUnitario: number;
+
+  @ManyToOne(() => Order, (order) => order.items, { nullable: false })
+  @JoinColumn({ name: 'order_id' })
+  order: Order;
+
+  @OneToOne(() => ProductReview, (review) => review.orderItem, { nullable: true })
+  review: ProductReview;
+}

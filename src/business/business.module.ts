@@ -1,0 +1,32 @@
+import { forwardRef, Module } from '@nestjs/common';
+import { BusinessService } from './business.service';
+import { BusinessController } from './business.controller';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Business } from './entities/business.entity';
+import { Address } from 'src/user/entities/address.entity';
+import { AddressModule } from 'src/user/address.module';
+import { Seller } from 'src/seller/entities/seller.entity';
+import { Category } from 'src/category/entities/category.entity';
+import { Site } from 'src/site/entities/site.entity';
+import { Page } from 'src/pages/entities/page.entity';
+import { Product } from 'src/products/entities/product.entity';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      Business,
+      Address,
+      Seller,
+      Category,
+      Site,
+      Page,
+      Product,
+    ]),
+    forwardRef(() => AddressModule),
+    forwardRef(() => Seller),
+    forwardRef(() => Category),
+  ],
+  controllers: [BusinessController],
+  providers: [BusinessService],
+})
+export class BusinessModule {}

@@ -1,0 +1,6 @@
+export enum Status {
+  UNDER_ANALYSIS = 'UNDER_ANALYSIS',
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+  BLOCKED = 'BLOCKED',
+}

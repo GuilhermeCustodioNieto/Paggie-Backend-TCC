@@ -1,0 +1,36 @@
+version: "3.9"
+
+services:
+  backend:
+    build: .
+    container_name: backend_app
+    restart: always
+    ports:
+      - "${APP_PORT}:4000"
+    env_file:
+      - .env
+    depends_on:
+      - sqlserver
+    networks:
+      - sqlserver_network
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sqlserver_container
+    ports:
+      - "${MSSQL_PORT}:1433"
+    environment:
+      SA_PASSWORD: ${SA_PASSWORD}
+      ACCEPT_EULA: ${ACCEPT_EULA}
+      MSSQL_PID: ${MSSQL_PID}
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    networks:
+      - sqlserver_network
+
+volumes:
+  sqlserver_data:
+
+networks:
+  sqlserver_network:
+    driver: bridge

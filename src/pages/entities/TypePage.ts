@@ -1,0 +1,4 @@
+export enum TypePage {
+  CUSTOMER_VIEW = `CUSTOMER_VIEW`,
+  TEMPLATE_VIEW = `TEMPLATE_VIEW`,
+}
