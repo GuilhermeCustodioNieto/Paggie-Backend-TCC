@@ -7,11 +7,10 @@
 export const testEnv: Record<string, string> = {
   NODE_ENV: 'test',
   APP_PORT: '3333', // não usado: supertest sobe o servidor em porta efêmera
-  MSSQL_HOST: process.env.TEST_MSSQL_HOST ?? 'localhost',
-  MSSQL_PORT: process.env.TEST_MSSQL_PORT ?? '14333',
-  MSSQL_USER: process.env.TEST_MSSQL_USER ?? 'sa',
-  MSSQL_PASSWORD: process.env.TEST_MSSQL_PASSWORD ?? 'Paggie_Test_123!',
-  MSSQL_DB: process.env.TEST_MSSQL_DB ?? 'paggie_test',
+  DATABASE_URL:
+    process.env.TEST_DATABASE_URL ??
+    'postgres://paggie:paggie_test@localhost:15432/paggie_test',
+  DB_SSL: 'false',
   REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://localhost:16379',
   JWT_SECRET: 'test-jwt-secret-com-pelo-menos-32-caracteres',
   SMTP_HOST: 'smtp.test.invalid',

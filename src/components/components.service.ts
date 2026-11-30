@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Not } from 'typeorm';
 import { Component } from './entities/component.entity';
 import { CreateComponentDto } from './dto/create-component.dto';
 import { UpdateComponentDto } from './dto/update-component.dto';
@@ -56,43 +56,25 @@ export class ComponentsService {
     return arr.map((c) => this.convertImages(c));
   }
 
+  /** Linha da tabela a partir do DTO. O pageId vem sempre da rota/parâmetro. */
+  private toRow(dto: CreateComponentDto, pageId: string): Partial<Component> {
+    return {
+      id: dto.id,
+      parentId: dto.parentId ?? null,
+      componentName: dto.componentName,
+      x: dto.x,
+      y: dto.y,
+      width: String(dto.width),
+      height: String(dto.height),
+      pageId,
+      props: dto.props,
+    };
+  }
+
+  /** Insere ou atualiza um componente (parametrizado; sem SQL montado à mão). */
   async createOrUpdateExplicitQuery(dto: CreateComponentDto) {
-    const { id, parentId, componentName, x, y, width, height, pageId, props } =
-      dto;
-
-    const propsJson = JSON.stringify(props).replace(/'/g, "''");
-
-    const sql = `
-      MERGE INTO Component AS Target
-      USING (SELECT '${id}' AS id) AS Source
-      ON Target.id = Source.id
-      WHEN MATCHED THEN
-          UPDATE SET
-              parentId = ${parentId ? `'${parentId}'` : 'NULL'},
-              componentName = '${componentName}',
-              x = ${x},
-              y = ${y},
-              width = ${width},
-              height = ${height},
-              pageId = '${pageId}',
-              props = '${propsJson}'
-      WHEN NOT MATCHED THEN
-          INSERT (id, parentId, componentName, x, y, width, height, pageId, props)
-          VALUES (
-              '${id}',
-              ${parentId ? `'${parentId}'` : 'NULL'},
-              '${componentName}',
-              ${x},
-              ${y},
-              ${width},
-              ${height},
-              '${pageId}',
-              '${propsJson}'
-          )
-      OUTPUT inserted.*;
-    `;
-
-    return this.componentRepository.query(sql);
+    await this.componentRepository.upsert(this.toRow(dto, dto.pageId), ['id']);
+    return this.componentRepository.find({ where: { id: dto.id } });
   }
 
   // Helper para mapear arquivo ao component (aceita fieldnames com index ou com data.id)
@@ -149,54 +131,22 @@ export class ComponentsService {
     files?: Express.Multer.File[],
   ) {
     try {
-      const idsDoBody = components.map((c) => `'${c.id}'`).join(', ');
+      const idsList = components.map((c) => c.id);
 
-      await this.componentRepository.query(`
-      DELETE FROM Component
-      WHERE pageId = '${pageId}'
-        ${components.length > 0 ? `AND id NOT IN (${idsDoBody})` : ''}
-    `);
-
-      const mergeValues = components
-        .map((c) => {
-          const propsJson = JSON.stringify(c.props).replace(/'/g, "''");
-          return `
-          SELECT
-            '${c.id}' AS id,
-            ${c.parentId ? `'${c.parentId}'` : 'NULL'} AS parentId,
-            '${c.componentName}' AS componentName,
-            ${c.x} AS x,
-            ${c.y} AS y,
-            ${c.width} AS width,
-            ${c.height} AS height,
-            '${pageId}' AS pageId,
-            '${propsJson}' AS props
-        `;
-        })
-        .join(' UNION ALL ');
-
-      const mergeSql = `
-      MERGE INTO Component AS Target
-      USING (${mergeValues}) AS Source
-      ON Target.id = Source.id
-      WHEN MATCHED THEN
-        UPDATE SET
-          parentId = Source.parentId,
-          componentName = Source.componentName,
-          x = Source.x,
-          y = Source.y,
-          width = Source.width,
-          height = Source.height,
-          pageId = Source.pageId,
-          props = Source.props
-      WHEN NOT MATCHED THEN
-        INSERT (id, parentId, componentName, x, y, width, height, pageId, props)
-        VALUES (Source.id, Source.parentId, Source.componentName, Source.x, Source.y, Source.width, Source.height, Source.pageId, Source.props)
-      OUTPUT inserted.id;
-    `;
-
-      const mergedIds = await this.componentRepository.query(mergeSql);
-      const idsList = mergedIds.map((x) => x.id);
+      // Apaga os ausentes e grava o resto atomicamente: uma falha no meio
+      // não deixa a página pela metade.
+      await this.componentRepository.manager.transaction(async (manager) => {
+        const repo = manager.getRepository(Component);
+        await repo.delete(
+          idsList.length > 0 ? { pageId, id: Not(In(idsList)) } : { pageId },
+        );
+        if (idsList.length > 0) {
+          await repo.upsert(
+            components.map((c) => this.toRow(c, pageId)),
+            ['id'],
+          );
+        }
+      });
 
       const allComponents = await this.componentRepository.find({
         where: { id: In(idsList) },
@@ -211,7 +161,7 @@ export class ComponentsService {
         const data = dto.data;
 
         if (!component) {
-          console.warn(`Componente ${dto.id} não encontrado após MERGE`);
+          console.warn(`Componente ${dto.id} não encontrado após salvar`);
           continue;
         }
 
@@ -252,7 +202,6 @@ export class ComponentsService {
    * Ele busca o arquivo correspondente (data.image ou data.id) e salva no component.data.image
    */
   async create(dto: CreateComponentDto, files?: Express.Multer.File[]) {
-    // rows via MERGE
     const rows = await this.createOrUpdateExplicitQuery(dto);
     const returned = Array.isArray(rows) ? rows[0] : rows;
 

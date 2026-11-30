@@ -43,8 +43,7 @@ export class User {
   birthDate: Date;
 
   @Column({
-    type: 'varbinary',
-    length: 'max',
+    type: 'bytea',
     nullable: true,
   })
   profilePicture?: Buffer;

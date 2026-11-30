@@ -2,10 +2,10 @@
 
 ## Convenção
 
-| Tipo | Onde | Como roda | Config |
-|---|---|---|---|
-| **Unitário** | `src/**/<arquivo>.spec.ts`, ao lado do arquivo testado | dependências mockadas, sem banco | `jest.config.ts` |
-| **Integração** | `test/**/<assunto>.e2e-spec.ts` | HTTP real (supertest) + SQL Server real | `test/jest-e2e.config.ts` |
+| Tipo           | Onde                                                   | Como roda                               | Config                    |
+| -------------- | ------------------------------------------------------ | --------------------------------------- | ------------------------- |
+| **Unitário**   | `src/**/<arquivo>.spec.ts`, ao lado do arquivo testado | dependências mockadas, sem banco        | `jest.config.ts`          |
+| **Integração** | `test/**/<assunto>.e2e-spec.ts`                        | HTTP real (supertest) + PostgreSQL real | `test/jest-e2e.config.ts` |
 
 Ao corrigir um bug ou falha de segurança, escreva **primeiro** o teste que a reproduz (deve falhar), depois a correção.
 
@@ -15,14 +15,14 @@ Ao corrigir um bug ou falha de segurança, escreva **primeiro** o teste que a re
 npm test                 # unitários
 npm run test:cov         # unitários + cobertura (coverage/unit)
 
-npm run test:infra:up    # sobe SQL Server (porta 14333) e Redis (16379) de teste
+npm run test:infra:up    # sobe PostgreSQL (porta 15432) e Redis (16379) de teste
 npm run test:e2e         # integração (recria o banco paggie_test a cada execução)
 npm run test:e2e:cov     # integração + cobertura (coverage/e2e)
 npm run test:infra:down  # derruba os containers
 ```
 
 Os testes **nunca** leem o `.env`: com `NODE_ENV=test` o `ConfigModule` o ignora e as variáveis vêm de
-`test/setup/env.ts` (sobrescrevíveis no CI com `TEST_MSSQL_HOST`, `TEST_MSSQL_PORT`, `TEST_MSSQL_PASSWORD`, `TEST_REDIS_URL`…).
+`test/setup/env.ts` (sobrescrevíveis no CI com `TEST_DATABASE_URL` e `TEST_REDIS_URL`).
 O `globalSetup` só aceita banco cujo nome contenha `test`.
 
 ## Escrevendo um teste de integração
@@ -34,7 +34,7 @@ describe('Produtos', () => {
   let t: TestApp;
 
   beforeAll(async () => (t = await createTestApp()));
-  beforeEach(() => t.reset());          // limpa os dados (preserva access levels e planos)
+  beforeEach(() => t.reset()); // limpa os dados (preserva access levels e planos)
   afterAll(() => t.close());
 
   it('vendedor não edita produto de outro negócio', async () => {
@@ -43,7 +43,12 @@ describe('Produtos', () => {
     const business = await t.factories.business({ seller: dono.seller });
     const product = await t.factories.product({ business });
 
-    await t.api().patch(`/products/${product.id}`).set(outro.header).send({ price: 1 }).expect(403);
+    await t
+      .api()
+      .patch(`/products/${product.id}`)
+      .set(outro.header)
+      .send({ price: 1 })
+      .expect(403);
   });
 });
 ```

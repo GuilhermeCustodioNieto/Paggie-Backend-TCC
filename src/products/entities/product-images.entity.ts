@@ -6,7 +6,7 @@ export class ProductImage {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varbinary', length: 'max', nullable: false })
+  @Column({ type: 'bytea', nullable: false })
   imageData: Buffer;
 
   @ManyToOne(() => Product, (product) => product.images, {

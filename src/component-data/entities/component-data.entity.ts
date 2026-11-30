@@ -28,7 +28,7 @@ export class ComponentData {
   // })
   // props: Record<string, any>;
 
-  @Column({ type: 'varbinary', length: 'max', nullable: true })
+  @Column({ type: 'bytea', nullable: true })
   image?: Buffer;
 
   @OneToOne(() => Component, (component) => component.data, {

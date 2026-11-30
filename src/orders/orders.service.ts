@@ -102,10 +102,11 @@ export class OrdersService {
   async countSalesBySeller(): Promise<any> {
     const qb = this.ordersRepo
       .createQueryBuilder('order')
+      // O vendedor é o dono do negócio do pedido (o user do pedido é o comprador).
+      .innerJoin('order.business', 'business')
+      .innerJoin('business.seller', 'seller')
       .select('seller.id', 'sellerId')
       .addSelect('COUNT(order.id)', 'salesCount')
-      // join direto na tabela de sellers usando a coluna user_id
-      .innerJoin('tb_sellers', 'seller', 'seller.user_id = order.user_id')
       .groupBy('seller.id');
 
     const rawUnknown = await qb.getRawMany();

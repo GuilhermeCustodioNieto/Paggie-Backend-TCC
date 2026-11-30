@@ -1,3 +1,4 @@
+import { decimalColumn } from 'src/config/database/decimal.transformer';
 // plans.entity.ts
 import { Entity, PrimaryGeneratedColumn, Column, OneToMany } from 'typeorm';
 import { Seller } from '../../seller/entities/seller.entity';
@@ -10,7 +11,7 @@ export class Plan {
   @Column({ nullable: false })
   name: string;
 
-  @Column('decimal', { precision: 10, scale: 2, nullable: false })
+  @Column(decimalColumn({ nullable: false }))
   price: number;
 
   @Column({ nullable: false })
@@ -25,7 +26,7 @@ export class Plan {
   @Column({ type: 'int', nullable: true })
   componentsLimit: number | null;
 
-  @Column({ type: 'bit', default: false })
+  @Column({ type: 'boolean', default: false })
   domainIncluded: boolean;
 
   @Column({ type: 'text', nullable: true })

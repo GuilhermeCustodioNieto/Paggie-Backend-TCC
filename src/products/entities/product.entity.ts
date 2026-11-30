@@ -1,3 +1,4 @@
+import { decimalColumn } from 'src/config/database/decimal.transformer';
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -15,12 +16,7 @@ export class Product {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column('decimal', {
-    precision: 10,
-    scale: 2,
-    nullable: false,
-    name: 'preco',
-  })
+  @Column(decimalColumn({ nullable: false, name: 'preco' }))
   price: number;
 
   @Column({ type: 'varchar', length: 1000, nullable: true })

@@ -1,12 +1,14 @@
 import 'reflect-metadata';
 import { ConfigModuleOptions } from '@nestjs/config';
-import { plainToInstance, Type } from 'class-transformer';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   Max,
   Min,
   MinLength,
@@ -30,28 +32,18 @@ export class EnvironmentVariables {
   @Max(65535)
   APP_PORT: number = 3333;
 
-  // Banco de dados
+  // Banco de dados (PostgreSQL)
+  /** postgres://usuario:senha@host:porta/banco — formato padrão dos provedores. */
   @IsString()
-  @IsNotEmpty()
-  MSSQL_HOST: string;
+  @Matches(/^postgres(ql)?:\/\/\S+$/)
+  DATABASE_URL: string;
 
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(65535)
-  MSSQL_PORT: number = 1433;
-
-  @IsString()
-  @IsNotEmpty()
-  MSSQL_USER: string;
-
-  @IsString()
-  @IsNotEmpty()
-  MSSQL_PASSWORD: string;
-
-  @IsString()
-  @IsNotEmpty()
-  MSSQL_DB: string;
+  /** Exige TLS na conexão (provedores gerenciados). Padrão: false. */
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  DB_SSL: boolean = false;
 
   // Autenticação
   @IsString()

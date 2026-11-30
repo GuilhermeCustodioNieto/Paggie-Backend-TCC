@@ -221,7 +221,7 @@ export class BusinessService {
         );
 
       if (filters.search) {
-        query.andWhere('business.name LIKE :search', {
+        query.andWhere('business.name ILIKE :search', {
           search: `%${filters.search}%`,
         });
       }
@@ -239,7 +239,7 @@ export class BusinessService {
 
         query.andWhere(
           genders
-            .map((g, i) => `business.targetGender LIKE :g${i}`)
+            .map((g, i) => `business.targetGender ILIKE :g${i}`)
             .join(' OR '),
           Object.fromEntries(genders.map((g, i) => [`g${i}`, `%"${g}"%`])),
         );

@@ -1,3 +1,4 @@
+import { decimalColumn } from 'src/config/database/decimal.transformer';
 import {
   Column,
   CreateDateColumn,
@@ -37,7 +38,7 @@ export class Order {
   @JoinColumn({ name: 'user_id' })
   user: User;
 
-  @Column('decimal', { precision: 10, scale: 2, name: 'total_amount' })
+  @Column(decimalColumn({ name: 'total_amount' }))
   totalAmount: number;
 
   @Column({

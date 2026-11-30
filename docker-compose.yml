@@ -1,36 +1,36 @@
-version: "3.9"
-
 services:
   backend:
     build: .
     container_name: backend_app
     restart: always
     ports:
-      - "${APP_PORT}:4000"
+      - '${APP_PORT}:4000' # TODO(E1.4): porta única via env [B17]
     env_file:
       - .env
-    depends_on:
-      - sqlserver
-    networks:
-      - sqlserver_network
-
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: sqlserver_container
-    ports:
-      - "${MSSQL_PORT}:1433"
     environment:
-      SA_PASSWORD: ${SA_PASSWORD}
-      ACCEPT_EULA: ${ACCEPT_EULA}
-      MSSQL_PID: ${MSSQL_PID}
+      # Dentro da rede do compose o banco é o serviço "postgres".
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: paggie_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
-      - sqlserver_data:/var/opt/mssql
-    networks:
-      - sqlserver_network
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
-  sqlserver_data:
-
-networks:
-  sqlserver_network:
-    driver: bridge
+  postgres_data:

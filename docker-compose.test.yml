@@ -1,25 +1,21 @@
 # Infra efêmera para testes de integração (npm run test:infra:up).
 # Dados em tmpfs: nada persiste entre execuções.
 services:
-  sqlserver-test:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: paggie_sqlserver_test
+  postgres-test:
+    image: postgres:17-alpine
+    container_name: paggie_postgres_test
     environment:
-      ACCEPT_EULA: 'Y'
-      MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: Paggie_Test_123!
+      POSTGRES_USER: paggie
+      POSTGRES_PASSWORD: paggie_test
+      POSTGRES_DB: postgres
     ports:
-      - '14333:1433'
+      - '15432:5432'
     tmpfs:
-      - /var/opt/mssql/data
+      - /var/lib/postgresql/data
     healthcheck:
-      test:
-        [
-          'CMD-SHELL',
-          "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Paggie_Test_123!' -Q 'SELECT 1' || exit 1",
-        ]
-      interval: 5s
-      timeout: 5s
+      test: ['CMD-SHELL', 'pg_isready -U paggie -d postgres']
+      interval: 2s
+      timeout: 3s
       retries: 30
 
   redis-test:
@@ -30,6 +26,6 @@ services:
     command: ['redis-server', '--save', '', '--appendonly', 'no']
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
+      interval: 2s
       timeout: 3s
       retries: 10

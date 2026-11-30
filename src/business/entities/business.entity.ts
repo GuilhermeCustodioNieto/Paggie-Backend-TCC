@@ -67,14 +67,14 @@ export class Business {
   )
   businessReports: BusinessReport[];
 
-  @Column({ type: 'varbinary', length: 'max', nullable: true })
+  @Column({ type: 'bytea', nullable: true })
   logo?: Buffer;
 
-  @Column({ type: 'varbinary', length: 'max', nullable: true })
+  @Column({ type: 'bytea', nullable: true })
   banner?: Buffer;
 
   @Column({
-    type: 'nvarchar',
+    type: 'text',
     nullable: false,
     transformer: {
       to: (value: DeliveryMethod[]) => JSON.stringify(value),
@@ -90,7 +90,7 @@ export class Business {
   maximumTargetAge: number;
 
   @Column({
-    type: 'nvarchar',
+    type: 'text',
     nullable: false,
     transformer: {
       to: (value: Gender[]) => JSON.stringify(value),

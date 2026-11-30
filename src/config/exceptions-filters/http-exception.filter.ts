@@ -31,7 +31,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     } else if (exception && typeof exception === 'object') {
       const errObj = exception as Record<string, any>;
 
-      if (errObj.number === 2627) {
+      // 23505 = unique_violation no PostgreSQL
+      if (errObj.code === '23505') {
         status = HttpStatus.CONFLICT;
         message = 'Registro duplicado';
       } else if (errObj.message) {

@@ -1,3 +1,4 @@
+import { decimalColumn } from 'src/config/database/decimal.transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   Column,
@@ -22,7 +23,7 @@ export class CartItem {
   quantity: number;
 
   @ApiProperty({ example: 99.9 })
-  @Column('decimal', { precision: 10, scale: 2, name: 'unit_price' })
+  @Column(decimalColumn({ name: 'unit_price' }))
   unitPrice: number;
 
   @ManyToOne(() => Cart, (cart) => cart.items, {

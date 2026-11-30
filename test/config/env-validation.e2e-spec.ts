@@ -4,11 +4,7 @@ import { configModuleOptions } from '../../src/config/env.validation';
 
 const validEnv: Record<string, string> = {
   NODE_ENV: 'test',
-  MSSQL_HOST: 'localhost',
-  MSSQL_PORT: '1433',
-  MSSQL_USER: 'sa',
-  MSSQL_PASSWORD: 'Str0ng!Passw0rd',
-  MSSQL_DB: 'paggie_test',
+  DATABASE_URL: 'postgres://paggie:senha@localhost:5432/paggie_test',
   JWT_SECRET: 'x'.repeat(48),
   SMTP_HOST: 'smtp.example.com',
   SMTP_USER: 'user@example.com',
@@ -40,7 +36,7 @@ describe('ConfigModule com validação de ambiente (integração)', () => {
     const moduleRef = await compile();
     const config = moduleRef.get(ConfigService);
 
-    expect(config.get('MSSQL_PORT')).toBe(1433);
+    expect(config.get('DB_SSL')).toBe(false);
     expect(config.get('APP_PORT')).toBe(3333);
     expect(config.getOrThrow('JWT_SECRET')).toBe(validEnv.JWT_SECRET);
   });

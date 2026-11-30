@@ -8,6 +8,7 @@ import {
   Delete,
   UploadedFiles,
   UseInterceptors,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { ComponentsService } from './components.service';
 import { CreateComponentDto } from './dto/create-component.dto';
@@ -43,7 +44,7 @@ export class ComponentsController {
     },
   })
   async bulk(
-    @Param('pageId') pageId: string,
+    @Param('pageId', ParseUUIDPipe) pageId: string,
     @Body() body: any,
     @UploadedFiles() files: Express.Multer.File[],
   ) {

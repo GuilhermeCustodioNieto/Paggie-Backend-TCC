@@ -20,7 +20,7 @@ describe('Infraestrutura de testes (harness)', () => {
 
   it('usa o banco de teste, nunca o de desenvolvimento', async () => {
     const [{ db }] = await t.dataSource.query<{ db: string }[]>(
-      'SELECT DB_NAME() AS db',
+      'SELECT current_database() AS db',
     );
     expect(db).toBe('paggie_test');
   });

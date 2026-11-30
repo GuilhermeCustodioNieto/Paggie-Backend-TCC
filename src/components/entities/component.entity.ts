@@ -13,10 +13,10 @@ import { Page } from 'src/pages/entities/page.entity';
 
 @Entity()
 export class Component {
-  @PrimaryColumn({ type: 'uniqueidentifier' })
+  @PrimaryColumn({ type: 'uuid' })
   id: string;
 
-  @Column({ type: 'uniqueidentifier', nullable: true })
+  @Column({ type: 'uuid', nullable: true })
   parentId: string | null;
 
   @Column()
@@ -34,7 +34,7 @@ export class Component {
   @Column({ nullable: false })
   height: string;
 
-  @Column({ type: 'uniqueidentifier' })
+  @Column({ type: 'uuid' })
   pageId: string;
 
   @Column({ type: 'simple-json', nullable: false })

@@ -257,14 +257,14 @@ export class UserService {
   async filterUserByName(name: string): Promise<User[]> {
     return this.userRepository
       .createQueryBuilder('user')
-      .where('user.name LIKE :name', { name: `%${name}%` })
+      .where('user.name ILIKE :name', { name: `%${name}%` })
       .getMany();
   }
 
   async filterUserByEmail(email: string): Promise<User[]> {
     return this.userRepository
       .createQueryBuilder('user')
-      .where('user.email LIKE :email', { email: `%${email}%` })
+      .where('user.email ILIKE :email', { email: `%${email}%` })
       .getMany();
   }
 

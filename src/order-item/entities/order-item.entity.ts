@@ -1,3 +1,4 @@
+import { decimalColumn } from 'src/config/database/decimal.transformer';
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -26,13 +27,15 @@ export class OrderItem {
   @Column('int')
   quantidade: number;
   @ApiProperty({ example: 99.9 })
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column(decimalColumn())
   precoUnitario: number;
 
   @ManyToOne(() => Order, (order) => order.items, { nullable: false })
   @JoinColumn({ name: 'order_id' })
   order: Order;
 
-  @OneToOne(() => ProductReview, (review) => review.orderItem, { nullable: true })
+  @OneToOne(() => ProductReview, (review) => review.orderItem, {
+    nullable: true,
+  })
   review: ProductReview;
 }

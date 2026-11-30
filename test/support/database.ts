@@ -12,23 +12,11 @@ export async function resetDatabase(dataSource: DataSource): Promise<void> {
     ...new Set(dataSource.entityMetadatas.map((meta) => meta.tableName)),
   ].filter((table) => !REFERENCE_TABLES.has(table));
 
-  const runner = dataSource.createQueryRunner();
-  await runner.connect();
-  try {
-    // Nomes vêm dos metadados das entidades, não de entrada externa.
-    const list = tables.map((t) => `[dbo].[${t}]`);
-    for (const table of list) {
-      await runner.query(`ALTER TABLE ${table} NOCHECK CONSTRAINT ALL`);
-    }
-    for (const table of list) {
-      await runner.query(`DELETE FROM ${table}`);
-    }
-    for (const table of list) {
-      await runner.query(
-        `ALTER TABLE ${table} WITH CHECK CHECK CONSTRAINT ALL`,
-      );
-    }
-  } finally {
-    await runner.release();
-  }
+  if (tables.length === 0) return;
+
+  // Nomes vêm dos metadados das entidades, não de entrada externa.
+  // CASCADE só alcança tabelas que referenciam estas (filhas), nunca as de referência.
+  await dataSource.query(
+    `TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY CASCADE`,
+  );
 }
