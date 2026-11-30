@@ -130,9 +130,20 @@ export function validateEnv(
   return env;
 }
 
-/** Opções únicas do `ConfigModule.forRoot` da aplicação. */
-export const configModuleOptions: ConfigModuleOptions = {
-  isGlobal: true,
-  cache: true,
-  validate: validateEnv,
-};
+/**
+ * Opções do `ConfigModule.forRoot` da aplicação. Em `test`, o `.env` local é
+ * ignorado: os testes usam só as variáveis definidas em `test/setup/env.ts`,
+ * para nunca apontarem para o banco de desenvolvimento ou de produção.
+ */
+export function buildConfigModuleOptions(
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): ConfigModuleOptions {
+  return {
+    isGlobal: true,
+    cache: true,
+    ignoreEnvFile: nodeEnv === 'test',
+    validate: validateEnv,
+  };
+}
+
+export const configModuleOptions = buildConfigModuleOptions();

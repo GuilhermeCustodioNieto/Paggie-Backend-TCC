@@ -1,0 +1,35 @@
+# Infra efêmera para testes de integração (npm run test:infra:up).
+# Dados em tmpfs: nada persiste entre execuções.
+services:
+  sqlserver-test:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: paggie_sqlserver_test
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: Paggie_Test_123!
+    ports:
+      - '14333:1433'
+    tmpfs:
+      - /var/opt/mssql/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Paggie_Test_123!' -Q 'SELECT 1' || exit 1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis-test:
+    image: redis:7-alpine
+    container_name: paggie_redis_test
+    ports:
+      - '16379:6379'
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10

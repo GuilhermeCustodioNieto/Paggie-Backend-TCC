@@ -1,4 +1,4 @@
-import { validateEnv } from './env.validation';
+import { buildConfigModuleOptions, validateEnv } from './env.validation';
 
 const validEnv = {
   NODE_ENV: 'development',
@@ -89,5 +89,37 @@ describe('validateEnv', () => {
     const env = validateEnv(validEnv);
 
     expect(env.MP_ACCESS_TOKEN).toBeUndefined();
+  });
+});
+
+describe('buildConfigModuleOptions', () => {
+  it('ignora o arquivo .env quando NODE_ENV=test', () => {
+    expect(buildConfigModuleOptions('test').ignoreEnvFile).toBe(true);
+  });
+
+  it.each(['development', 'production'])(
+    'lê o arquivo .env quando NODE_ENV=%s',
+    (nodeEnv) => {
+      expect(buildConfigModuleOptions(nodeEnv).ignoreEnvFile).toBe(false);
+    },
+  );
+
+  it('usa process.env.NODE_ENV por padrão', () => {
+    const original = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      expect(buildConfigModuleOptions().ignoreEnvFile).toBe(false);
+      process.env.NODE_ENV = 'test';
+      expect(buildConfigModuleOptions().ignoreEnvFile).toBe(true);
+    } finally {
+      process.env.NODE_ENV = original;
+    }
+  });
+
+  it('sempre valida e é global', () => {
+    const options = buildConfigModuleOptions('production');
+
+    expect(options.validate).toBe(validateEnv);
+    expect(options.isGlobal).toBe(true);
   });
 });
