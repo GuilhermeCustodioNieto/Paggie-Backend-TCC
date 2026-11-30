@@ -1,0 +1,138 @@
+import 'reflect-metadata';
+import { ConfigModuleOptions } from '@nestjs/config';
+import { plainToInstance, Type } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
+
+export const NODE_ENVS = ['development', 'test', 'production'] as const;
+export type NodeEnv = (typeof NODE_ENVS)[number];
+
+/**
+ * Variáveis de ambiente exigidas pela API. A aplicação não sobe se alguma
+ * obrigatória faltar ou for inválida (ver `.env.example`).
+ */
+export class EnvironmentVariables {
+  @IsIn(NODE_ENVS)
+  NODE_ENV: NodeEnv = 'development';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  APP_PORT: number = 3333;
+
+  // Banco de dados
+  @IsString()
+  @IsNotEmpty()
+  MSSQL_HOST: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  MSSQL_PORT: number = 1433;
+
+  @IsString()
+  @IsNotEmpty()
+  MSSQL_USER: string;
+
+  @IsString()
+  @IsNotEmpty()
+  MSSQL_PASSWORD: string;
+
+  @IsString()
+  @IsNotEmpty()
+  MSSQL_DB: string;
+
+  // Autenticação
+  @IsString()
+  @MinLength(32)
+  JWT_SECRET: string;
+
+  // E-mail
+  @IsString()
+  @IsNotEmpty()
+  SMTP_HOST: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  SMTP_PORT: number = 587;
+
+  @IsString()
+  @IsNotEmpty()
+  SMTP_USER: string;
+
+  @IsString()
+  @IsNotEmpty()
+  SMTP_PASS: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_FROM?: string;
+
+  // URLs públicas
+  /** Base dos links enviados por e-mail (front-end). */
+  @IsString()
+  @IsNotEmpty()
+  SITE_HOST: string;
+
+  /** Base da URL dos sites dos negócios. */
+  @IsOptional()
+  @IsString()
+  HOST?: string;
+
+  // Pagamentos (PaymentsModule ainda não está no AppModule — backlog E1.2)
+  @IsOptional()
+  @IsString()
+  MP_ACCESS_TOKEN?: string;
+
+  @IsOptional()
+  @IsString()
+  MP_PUBLIC_KEY?: string;
+}
+
+/**
+ * Função usada em `ConfigModule.forRoot({ validate })`.
+ * A mensagem de erro lista só os nomes das variáveis e as regras violadas,
+ * nunca os valores (para não vazar segredos em logs).
+ */
+export function validateEnv(
+  config: Record<string, unknown>,
+): EnvironmentVariables {
+  const env = plainToInstance(EnvironmentVariables, config, {
+    enableImplicitConversion: false,
+    exposeDefaultValues: true,
+  });
+
+  const errors = validateSync(env, { skipMissingProperties: false });
+
+  if (errors.length > 0) {
+    const details = errors
+      .map(
+        (error) =>
+          `  - ${error.property}: ${Object.keys(error.constraints ?? {}).join(', ')}`,
+      )
+      .join('\n');
+    throw new Error(`Variáveis de ambiente inválidas:\n${details}`);
+  }
+
+  return env;
+}
+
+/** Opções únicas do `ConfigModule.forRoot` da aplicação. */
+export const configModuleOptions: ConfigModuleOptions = {
+  isGlobal: true,
+  cache: true,
+  validate: validateEnv,
+};
