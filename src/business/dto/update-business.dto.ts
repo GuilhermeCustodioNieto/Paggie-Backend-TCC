@@ -13,9 +13,12 @@ import { CreateBusinessDto } from './create-business.dto';
 import { Gender } from '../entities/gender';
 import { Status } from 'src/user/entities/status';
 import { DeliveryMethod } from '../entities/delivery-method';
-import { PartialType } from '@nestjs/swagger';
+import { OmitType, PartialType } from '@nestjs/swagger';
 
-export class UpdateBusinessDto extends PartialType(CreateBusinessDto) {
+/** O dono (`sellerId`) não muda por aqui. */
+export class UpdateBusinessDto extends PartialType(
+  OmitType(CreateBusinessDto, ['sellerId'] as const),
+) {
   @ApiPropertyOptional({
     description: 'Idade mínima do público-alvo',
     example: 20,

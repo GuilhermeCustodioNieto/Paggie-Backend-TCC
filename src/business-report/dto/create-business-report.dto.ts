@@ -1,14 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsUUID } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class CreateBusinessReportDto {
   @ApiProperty({
-    description: 'ID do usuário que criou a denúncia',
+    description: 'Preenchido pelo servidor com o usuário do token',
     example: 'aabbccdd-1122-3344-5566-778899aabbcc',
   })
+  @IsOptional()
   @IsUUID()
-  @IsNotEmpty()
-  authorId: string;
+  authorId?: string;
 
   @ApiProperty({
     description: 'ID do negócio denunciado',

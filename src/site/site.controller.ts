@@ -9,6 +9,7 @@ import {
   UseFilters,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -26,12 +27,18 @@ import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exceptio
 import { Public } from 'src/config/security/public.decorator';
 import { Roles } from 'src/config/security/roles.decorator';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Sites')
 @ApiBearerAuth('access-token')
 @Controller('site')
 @UseFilters(new HttpExceptionFilter())
 export class SiteController {
-  constructor(private readonly siteService: SiteService) {}
+  constructor(
+    private readonly siteService: SiteService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -55,7 +62,11 @@ export class SiteController {
     status: 400,
     description: 'Dados inválidos para criação do site.',
   })
-  async create(@Body() createSiteDto: CreateSiteDto) {
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Body() createSiteDto: CreateSiteDto,
+  ) {
+    await this.ownership.assert(user, 'business', createSiteDto.businessId);
     return await this.siteService.create(createSiteDto);
   }
 
@@ -104,7 +115,11 @@ export class SiteController {
     status: 404,
     description: 'Site não encontrado.',
   })
-  async findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'site', id);
     return await this.siteService.findOne(id);
   }
 
@@ -166,7 +181,15 @@ export class SiteController {
     status: 404,
     description: 'Site não encontrado.',
   })
-  async update(@Param('id') id: string, @Body() updateSiteDto: UpdateSiteDto) {
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateSiteDto: UpdateSiteDto,
+  ) {
+    await this.ownership.assert(user, 'site', id);
+    if (updateSiteDto.businessId) {
+      await this.ownership.assert(user, 'business', updateSiteDto.businessId);
+    }
     return await this.siteService.update(id, updateSiteDto);
   }
 
@@ -187,7 +210,11 @@ export class SiteController {
     status: 404,
     description: 'Site não encontrado.',
   })
-  async remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'site', id);
     return await this.siteService.remove(id);
   }
 }

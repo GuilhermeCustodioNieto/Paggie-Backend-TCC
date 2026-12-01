@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   UseFilters,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { CartItemsService } from './cart-items.service';
 import { CreateCartItemDto } from './dto/create-cart-item.dto';
@@ -21,11 +22,18 @@ import {
 } from '@nestjs/swagger';
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import { isAdmin, type AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
+import { Roles } from 'src/config/security/roles.decorator';
 @ApiTags('Itens do Carrinho')
 @ApiBearerAuth('access-token')
 @Controller('cart-items')
 export class CartItemsController {
-  constructor(private readonly cartItemsService: CartItemsService) {}
+  constructor(
+    private readonly cartItemsService: CartItemsService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @UseFilters(new HttpExceptionFilter())
@@ -34,18 +42,31 @@ export class CartItemsController {
   })
   @ApiBody({ type: CreateCartItemDto })
   @ApiResponse({ status: 201, description: 'Item adicionado/atualizado' })
-  create(@Body() createCartItemDto: CreateCartItemDto) {
-    return this.cartItemsService.create(createCartItemDto);
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body() createCartItemDto: CreateCartItemDto,
+  ) {
+    // O carrinho é sempre o do usuário do token (ADMIN pode informar outro).
+    const userId =
+      isAdmin(user) && createCartItemDto.userId
+        ? createCartItemDto.userId
+        : user.sub;
+    return this.cartItemsService.create({ ...createCartItemDto, userId });
   }
 
   @Get()
+  @Roles('ADMIN')
   findAll() {
     return this.cartItemsService.findAll();
   }
 
   @Get(':itemId')
   @ApiParam({ name: 'itemId', description: 'ID do item do carrinho' })
-  findOne(@Param('itemId') itemId: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ) {
+    await this.ownership.assert(user, 'cartItem', itemId);
     return this.cartItemsService.findOne(itemId);
   }
 
@@ -53,10 +74,12 @@ export class CartItemsController {
   @UseFilters(new HttpExceptionFilter())
   @ApiParam({ name: 'itemId', description: 'ID do item do carrinho' })
   @ApiOperation({ summary: 'Atualiza a quantidade do item do carrinho' })
-  update(
-    @Param('itemId') itemId: string,
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() updateCartItemDto: UpdateCartItemDto,
   ) {
+    await this.ownership.assert(user, 'cartItem', itemId);
     return this.cartItemsService.update(itemId, updateCartItemDto);
   }
 
@@ -64,7 +87,11 @@ export class CartItemsController {
   @UseFilters(new HttpExceptionFilter())
   @ApiParam({ name: 'itemId', description: 'ID do item do carrinho' })
   @ApiOperation({ summary: 'Remove um item do carrinho' })
-  remove(@Param('itemId') itemId: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ) {
+    await this.ownership.assert(user, 'cartItem', itemId);
     return this.cartItemsService.remove(itemId);
   }
 }

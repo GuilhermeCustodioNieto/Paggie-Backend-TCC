@@ -38,8 +38,9 @@ export class CreateComponentDataDto {
     example: 'c2324e67-1a8a-4f93-b79f-47f11ef4b198',
     description: 'ID do componente associado',
   })
+  @IsUUID()
   @IsNotEmpty()
-  componentId: number;
+  componentId: string;
 
   @ApiProperty({
     example: [

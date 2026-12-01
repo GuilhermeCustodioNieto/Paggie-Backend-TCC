@@ -98,3 +98,30 @@ describe('ComponentsService.bulkCreateOrUpdate', () => {
     expect(rows[0].componentName).toBe(payload);
   });
 });
+
+describe('ComponentsService.assertIdsAvailableFor', () => {
+  it('recusa id que já pertence a outra página', async () => {
+    const { service, componentRepository } = setup();
+    const count = jest.fn().mockResolvedValue(1);
+    Object.assign(componentRepository, { count });
+
+    await expect(service.assertIdsAvailableFor(['a'], pageId)).rejects.toThrow(
+      'Componente pertence a outra página',
+    );
+    expect(count).toHaveBeenCalledWith({
+      where: { id: In(['a']), pageId: Not(pageId) },
+    });
+  });
+
+  it('aceita ids novos ou da própria página e não consulta lista vazia', async () => {
+    const { service, componentRepository } = setup();
+    const count = jest.fn().mockResolvedValue(0);
+    Object.assign(componentRepository, { count });
+
+    await expect(
+      service.assertIdsAvailableFor(['a'], pageId),
+    ).resolves.toBeUndefined();
+    await service.assertIdsAvailableFor([], pageId);
+    expect(count).toHaveBeenCalledTimes(1);
+  });
+});

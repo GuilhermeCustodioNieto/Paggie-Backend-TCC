@@ -1,12 +1,46 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsArray,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  MaxLength,
+  ValidateNested,
 } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { COMPONENT_NAMES } from '../component-names';
+
+/** Medida CSS sem caracteres que escapem do valor (aspas, `;`, chaves, `<>`). */
+const CSS_SIZE = /^[\w.%()+\-*/ ,#]{1,64}$/;
+
+export class ComponentDataInputDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  type?: string;
+
+  @IsOptional()
+  @IsObject()
+  props?: Record<string, any>;
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', { each: true })
+  productIds?: string[];
+
+  @IsOptional()
+  @IsString()
+  imageBase64?: string;
+}
 
 export class CreateComponentDto {
   @IsUUID()
@@ -18,7 +52,7 @@ export class CreateComponentDto {
   id: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   @ApiPropertyOptional({
     example: null,
     description: 'UUID do componente pai, se houver',
@@ -41,23 +75,31 @@ export class CreateComponentDto {
   })
   y: number;
 
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'number' ? String(value) : value,
+  )
   @IsString()
   @IsNotEmpty()
+  @Matches(CSS_SIZE, { message: 'medida inválida' })
   @ApiProperty({
     example: '300',
     description: 'Largura (width) do componente em pixels',
   })
   width: string;
 
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'number' ? String(value) : value,
+  )
   @IsString()
   @IsNotEmpty()
+  @Matches(CSS_SIZE, { message: 'medida inválida' })
   @ApiProperty({
     example: '120',
     description: 'Altura (height) do componente em pixels',
   })
   height: string;
 
-  @IsString()
+  @IsIn(COMPONENT_NAMES, { message: 'componentName não suportado' })
   @ApiProperty({
     example: 'Image',
     description: 'Nome/tipo do componente renderizável',
@@ -98,11 +140,7 @@ export class CreateComponentDto {
     description:
       'Dados avançados do componente (type, props internas e produtos relacionados)',
   })
-  data?: {
-    id?: string;
-    type?: string;
-    props?: Record<string, any>;
-    productIds?: string[];
-    imageBase64?: string;
-  };
+  @ValidateNested()
+  @Type(() => ComponentDataInputDto)
+  data?: ComponentDataInputDto;
 }

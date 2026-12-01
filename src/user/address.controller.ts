@@ -6,6 +6,7 @@ import {
   Patch,
   Param,
   Delete,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { AddressService } from './address.service';
 import { CreateAddressDto } from './dto/create-address.dto';
@@ -18,11 +19,18 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import { isAdmin, type AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
+import { Roles } from 'src/config/security/roles.decorator';
 @ApiTags('Endereços')
 @ApiBearerAuth('access-token')
 @Controller('addresses')
 export class AddressController {
-  constructor(private readonly addressService: AddressService) {}
+  constructor(
+    private readonly addressService: AddressService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Cria um novo endereço' })
@@ -31,8 +39,15 @@ export class AddressController {
     status: 400,
     description: 'Dados inválidos para criação do endereço.',
   })
-  create(@Body() createAddressDto: CreateAddressDto) {
-    return this.addressService.create(createAddressDto);
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body() createAddressDto: CreateAddressDto,
+  ) {
+    const userId =
+      isAdmin(user) && createAddressDto.userId
+        ? createAddressDto.userId
+        : user.sub;
+    return this.addressService.create({ ...createAddressDto, userId });
   }
 
   @Get()
@@ -41,6 +56,7 @@ export class AddressController {
     status: 200,
     description: 'Lista de endereços retornada com sucesso.',
   })
+  @Roles('ADMIN')
   findAll() {
     return this.addressService.findAll();
   }
@@ -54,7 +70,11 @@ export class AddressController {
   })
   @ApiResponse({ status: 200, description: 'Endereço encontrado com sucesso.' })
   @ApiResponse({ status: 404, description: 'Endereço não encontrado.' })
-  findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'address', id);
     return this.addressService.findOne(id);
   }
 
@@ -72,7 +92,11 @@ export class AddressController {
     description: 'Lista de endereços do usuário retornada com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Usuário não encontrado.' })
-  findAllOfAUser(@Param('userId') userId: string) {
+  findAllOfAUser(
+    @CurrentUser() user: AuthUser,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    this.ownership.assertSelf(user, userId);
     return this.addressService.findAllOfAUser(userId);
   }
 
@@ -89,7 +113,12 @@ export class AddressController {
     status: 400,
     description: 'Dados inválidos para atualização do endereço.',
   })
-  update(@Param('id') id: string, @Body() updateAddressDto: UpdateAddressDto) {
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateAddressDto: UpdateAddressDto,
+  ) {
+    await this.ownership.assert(user, 'address', id);
     return this.addressService.update(id, updateAddressDto);
   }
 
@@ -102,7 +131,11 @@ export class AddressController {
   })
   @ApiResponse({ status: 200, description: 'Endereço removido com sucesso.' })
   @ApiResponse({ status: 404, description: 'Endereço não encontrado.' })
-  remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'address', id);
     return this.addressService.remove(id);
   }
 }

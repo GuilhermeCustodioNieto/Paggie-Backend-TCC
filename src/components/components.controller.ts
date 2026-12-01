@@ -22,17 +22,24 @@ import {
   ApiConsumes,
 } from '@nestjs/swagger';
 import { Component } from './entities/component.entity';
-import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
+import { imageUploadOptions } from 'src/config/security/upload.options';
+import { parseComponent, parseComponents } from './dto/parse-components';
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Componentes')
 @Controller('components')
 export class ComponentsController {
-  constructor(private readonly componentsService: ComponentsService) {}
+  constructor(
+    private readonly componentsService: ComponentsService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
-  @Public()
   @Post('bulk/:pageId')
-  @UseInterceptors(AnyFilesInterceptor())
+  @UseInterceptors(AnyFilesInterceptor(imageUploadOptions(50)))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     description: 'Bulk upload de components.',
@@ -44,37 +51,46 @@ export class ComponentsController {
     },
   })
   async bulk(
+    @CurrentUser() user: AuthUser,
     @Param('pageId', ParseUUIDPipe) pageId: string,
-    @Body() body: any,
+    @Body() body: { components?: unknown },
     @UploadedFiles() files: Express.Multer.File[],
   ) {
-    const components: CreateComponentDto[] =
-      typeof body.components === 'string'
-        ? JSON.parse(body.components)
-        : body.components;
+    await this.ownership.assert(user, 'page', pageId);
+    const components = parseComponents(body.components, pageId);
+    await this.componentsService.assertIdsAvailableFor(
+      components.map((c) => c.id),
+      pageId,
+    );
 
     return this.componentsService.bulkCreateOrUpdate(components, pageId, files);
   }
 
   @Post('upsert')
-  async upsert(@Body() dto: CreateComponentDto) {
+  async upsert(@CurrentUser() user: AuthUser, @Body() dto: CreateComponentDto) {
+    await this.ownership.assert(user, 'page', dto.pageId);
+    await this.componentsService.assertIdsAvailableFor([dto.id], dto.pageId);
     return this.componentsService.createOrUpdateExplicitQuery(dto);
   }
 
-  @Public()
   @Post()
-  @UseInterceptors(AnyFilesInterceptor())
+  @UseInterceptors(AnyFilesInterceptor(imageUploadOptions(5)))
   @ApiConsumes('multipart/form-data')
-  create(@Body() body: any, @UploadedFiles() files: Express.Multer.File[]) {
-    const componentDto: CreateComponentDto =
-      typeof body.component === 'string'
-        ? JSON.parse(body.component)
-        : (body.component ?? body);
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { component?: unknown } & Record<string, unknown>,
+    @UploadedFiles() files: Express.Multer.File[],
+  ) {
+    const componentDto = parseComponent(body.component ?? body);
+    await this.ownership.assert(user, 'page', componentDto.pageId);
+    await this.componentsService.assertIdsAvailableFor(
+      [componentDto.id],
+      componentDto.pageId,
+    );
 
     return this.componentsService.create(componentDto, files);
   }
 
-  @Public()
   @Get()
   @ApiOperation({ summary: 'Listar todos os componentes' })
   @ApiResponse({
@@ -82,11 +98,11 @@ export class ComponentsController {
     description: 'Lista de componentes retornada com sucesso',
     type: [Component],
   })
+  @Roles('ADMIN')
   findAll() {
     return this.componentsService.findAll();
   }
 
-  @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Buscar um componente pelo ID' })
   @ApiParam({
@@ -100,11 +116,14 @@ export class ComponentsController {
     type: Component,
   })
   @ApiResponse({ status: 404, description: 'Componente não encontrado' })
-  findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'component', id);
     return this.componentsService.findOne(id);
   }
 
-  @Public()
   @Patch(':id')
   @ApiOperation({ summary: 'Atualizar um componente existente' })
   @ApiParam({
@@ -119,14 +138,18 @@ export class ComponentsController {
     type: Component,
   })
   @ApiResponse({ status: 404, description: 'Componente não encontrado' })
-  update(
-    @Param('id') id: string,
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateComponentDto: UpdateComponentDto,
   ) {
+    await this.ownership.assert(user, 'component', id);
+    if (updateComponentDto.pageId) {
+      await this.ownership.assert(user, 'page', updateComponentDto.pageId);
+    }
     return this.componentsService.update(id, updateComponentDto);
   }
 
-  @Public()
   @Delete(':id')
   @ApiOperation({ summary: 'Remover um componente pelo ID' })
   @ApiParam({
@@ -139,7 +162,11 @@ export class ComponentsController {
     description: 'Componente removido com sucesso',
   })
   @ApiResponse({ status: 404, description: 'Componente não encontrado' })
-  remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'component', id);
     return this.componentsService.remove(id);
   }
 }

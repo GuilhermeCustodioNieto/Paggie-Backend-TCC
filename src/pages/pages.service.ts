@@ -1,11 +1,11 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { CreatePageDto } from "./dto/create-page.dto";
-import { UpdatePageDto } from "./dto/update-page.dto";
-import { Repository } from "typeorm";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Page } from "./entities/page.entity";
-import { TypePage } from "./entities/TypePage";
-import { Component } from "src/components/entities/component.entity";
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { CreatePageDto } from './dto/create-page.dto';
+import { UpdatePageDto } from './dto/update-page.dto';
+import { Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Page } from './entities/page.entity';
+import { TypePage } from './entities/TypePage';
+import { Component } from 'src/components/entities/component.entity';
 
 @Injectable()
 export class PagesService {
@@ -20,7 +20,7 @@ export class PagesService {
   async create(createPageDto: CreatePageDto) {
     const page = this.pageRepository.create({
       ...createPageDto,
-      slug: "site.html",
+      slug: 'site.html',
     });
 
     return this.pageRepository.save(page);
@@ -29,18 +29,20 @@ export class PagesService {
   // --------------------------------------------------
   // GET /pages  → retorna pages + components[]
   // --------------------------------------------------
-  async findAll() {
-    const pages = await this.pageRepository.find();
+  async findAll(siteId?: string) {
+    const pages = await this.pageRepository.find({
+      where: siteId ? { site: { id: siteId } } : {},
+    });
 
     const result = await Promise.all(
       pages.map(async (page) => {
         const components = await this.componentRepository.find({
           where: { pageId: page.id },
-          relations: ["data"],
+          relations: ['data'],
         });
 
         return { ...page, components };
-      })
+      }),
     );
 
     return result;
@@ -53,12 +55,12 @@ export class PagesService {
     const page = await this.pageRepository.findOne({ where: { id } });
 
     if (!page) {
-      throw new NotFoundException("Página não encontrada");
+      throw new NotFoundException('Página não encontrada');
     }
 
     const components = await this.componentRepository.find({
       where: { pageId: id },
-      relations: ["data"],
+      relations: ['data'],
     });
 
     return {
@@ -71,7 +73,7 @@ export class PagesService {
     const page = await this.pageRepository.findOne({ where: { type } });
 
     if (!page) {
-      throw new NotFoundException("Página não encontrada");
+      throw new NotFoundException('Página não encontrada');
     }
 
     return page;

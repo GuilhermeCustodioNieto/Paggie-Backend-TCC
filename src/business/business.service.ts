@@ -1,6 +1,7 @@
 import {
   Injectable,
   NotFoundException,
+  ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
 import { CreateBusinessDto } from './dto/create-business.dto';
@@ -40,6 +41,15 @@ export class BusinessService {
     @InjectRepository(Product)
     private readonly productRepository: Repository<Product>,
   ) {}
+
+  /** ID do registro de vendedor do usuário (403 se não for vendedor). */
+  async sellerIdOfUser(userId: string): Promise<string> {
+    const seller = await this.sellerRepository.findOne({
+      where: { user: { id: userId } },
+    });
+    if (!seller) throw new ForbiddenException('Usuário não é vendedor');
+    return seller.id;
+  }
 
   async create(createBusinessDto: CreateBusinessDto) {
     if (createBusinessDto.document) {
@@ -131,6 +141,7 @@ export class BusinessService {
   }
 
   async updateLogo(id: string, file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Imagem é obrigatória');
     const business = await this.businessRepository.findOne({ where: { id } });
     if (!business) throw new NotFoundException('Negócio não encontrado');
 
@@ -152,6 +163,7 @@ export class BusinessService {
   }
 
   async updateBanner(id: string, file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Imagem é obrigatória');
     const business = await this.businessRepository.findOne({ where: { id } });
     if (!business) throw new NotFoundException('Negócio não encontrado');
 

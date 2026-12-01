@@ -6,6 +6,7 @@ import {
   Patch,
   Param,
   Delete,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -19,13 +20,19 @@ import { CartService } from './cart.service';
 import { CreateCartDto } from './dto/create-cart.dto';
 import { UpdateCartDto } from './dto/update-cart.dto';
 import { Cart } from './entities/cart.entity';
-import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Carrinho')
 @ApiBearerAuth('access-token')
 @Controller('cart')
 export class CartController {
-  constructor(private readonly cartService: CartService) {}
+  constructor(
+    private readonly cartService: CartService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Cria um novo carrinho para um usuário' })
@@ -35,6 +42,7 @@ export class CartController {
     description: 'Carrinho criado com sucesso',
     type: Cart,
   })
+  @Roles('ADMIN')
   create(@Body() createCartDto: CreateCartDto) {
     return this.cartService.create(createCartDto);
   }
@@ -42,6 +50,7 @@ export class CartController {
   @Get()
   @ApiOperation({ summary: 'Lista todos os carrinhos' })
   @ApiResponse({ status: 200, description: 'Lista de carrinhos', type: [Cart] })
+  @Roles('ADMIN')
   findAll() {
     return this.cartService.findAll();
   }
@@ -51,12 +60,15 @@ export class CartController {
   @ApiParam({ name: 'id', type: 'string', description: 'ID do carrinho' })
   @ApiResponse({ status: 200, description: 'Carrinho encontrado', type: Cart })
   @ApiResponse({ status: 404, description: 'Carrinho não encontrado' })
-  findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'cart', id);
     return this.cartService.findOne(id);
   }
 
   @Get('user/:userId')
-  @Public()
   @ApiOperation({
     summary: 'Busca o carrinho por ID do usuário com itens e total',
   })
@@ -65,7 +77,11 @@ export class CartController {
     status: 200,
     description: 'Carrinho retornado com itens e total',
   })
-  getByUser(@Param('userId') userId: string) {
+  getByUser(
+    @CurrentUser() user: AuthUser,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    this.ownership.assertSelf(user, userId);
     return this.cartService.getViewByUserId(userId);
   }
 
@@ -75,7 +91,11 @@ export class CartController {
   @ApiParam({ name: 'cartId', type: 'string', description: 'ID do carrinho' })
   @ApiResponse({ status: 200, description: 'Carrinho encontrado', type: Cart })
   @ApiResponse({ status: 404, description: 'Carrinho não encontrado' })
-  findOneByCartId(@Param('cartId') cartId: string) {
+  async findOneByCartId(
+    @CurrentUser() user: AuthUser,
+    @Param('cartId', ParseUUIDPipe) cartId: string,
+  ) {
+    await this.ownership.assert(user, 'cart', cartId);
     return this.cartService.findOne(cartId);
   }
 
@@ -85,7 +105,12 @@ export class CartController {
   @ApiBody({ type: UpdateCartDto })
   @ApiResponse({ status: 200, description: 'Carrinho atualizado', type: Cart })
   @ApiResponse({ status: 404, description: 'Carrinho não encontrado' })
-  update(@Param('id') id: string, @Body() updateCartDto: UpdateCartDto) {
+  // Frete e cupom não vêm do cliente [S15]; ajuste manual só pelo ADMIN.
+  @Roles('ADMIN')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateCartDto: UpdateCartDto,
+  ) {
     return this.cartService.update(id, updateCartDto);
   }
 
@@ -94,7 +119,8 @@ export class CartController {
   @ApiParam({ name: 'id', type: 'string', description: 'ID do carrinho' })
   @ApiResponse({ status: 200, description: 'Carrinho removido com sucesso' })
   @ApiResponse({ status: 404, description: 'Carrinho não encontrado' })
-  remove(@Param('id') id: string) {
+  @Roles('ADMIN')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.cartService.remove(id);
   }
 }

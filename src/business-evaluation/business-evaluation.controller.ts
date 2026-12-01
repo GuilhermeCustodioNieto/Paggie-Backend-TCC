@@ -9,6 +9,7 @@ import {
   UseFilters,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { BusinessEvaluationService } from './business-evaluation.service';
 import { CreateBusinessEvaluationDto } from './dto/create-business-evaluation.dto';
@@ -24,6 +25,9 @@ import {
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 import { BusinessEvaluation } from './entities/business-evaluation.entity';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Avaliações de Negócios')
 @ApiBearerAuth('access-token')
 @Controller('business-evaluation')
@@ -31,6 +35,7 @@ import { BusinessEvaluation } from './entities/business-evaluation.entity';
 export class BusinessEvaluationController {
   constructor(
     private readonly businessEvaluationService: BusinessEvaluationService,
+    private readonly ownership: OwnershipService,
   ) {}
 
   @Post()
@@ -45,8 +50,11 @@ export class BusinessEvaluationController {
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
   async create(
+    @CurrentUser('sub') userId: string,
     @Body() createBusinessEvaluationDto: CreateBusinessEvaluationDto,
   ) {
+    // Quem avalia é sempre o usuário do token [S12].
+    createBusinessEvaluationDto.valuerId = userId;
     return await this.businessEvaluationService.create(
       createBusinessEvaluationDto,
     );
@@ -72,7 +80,7 @@ export class BusinessEvaluationController {
     type: BusinessEvaluation,
   })
   @ApiResponse({ status: 404, description: 'Avaliação não encontrada.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return await this.businessEvaluationService.findOne(id);
   }
 
@@ -87,9 +95,14 @@ export class BusinessEvaluationController {
   })
   @ApiResponse({ status: 404, description: 'Avaliação não encontrada.' })
   async update(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateBusinessEvaluationDto: UpdateBusinessEvaluationDto,
   ) {
+    await this.ownership.assert(user, 'businessEvaluation', id);
+    // Autor e negócio da avaliação não mudam.
+    delete updateBusinessEvaluationDto.valuerId;
+    delete updateBusinessEvaluationDto.businessId;
     return await this.businessEvaluationService.update(
       id,
       updateBusinessEvaluationDto,
@@ -102,7 +115,11 @@ export class BusinessEvaluationController {
   @ApiParam({ name: 'id', description: 'ID da avaliação', type: String })
   @ApiResponse({ status: 204, description: 'Avaliação removida com sucesso.' })
   @ApiResponse({ status: 404, description: 'Avaliação não encontrada.' })
-  async remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'businessEvaluation', id);
     return await this.businessEvaluationService.remove(id);
   }
 }

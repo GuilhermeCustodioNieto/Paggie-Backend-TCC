@@ -1,4 +1,7 @@
-import { PartialType } from '@nestjs/mapped-types';
+import { OmitType, PartialType } from '@nestjs/mapped-types';
 import { CreateProductDto } from './create-product.dto';
 
-export class UpdateProductDto extends PartialType(CreateProductDto) {}
+/** O negócio dono do produto não muda por aqui. */
+export class UpdateProductDto extends PartialType(
+  OmitType(CreateProductDto, ['businessId'] as const),
+) {}

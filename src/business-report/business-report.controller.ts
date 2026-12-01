@@ -9,6 +9,7 @@ import {
   UseFilters,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { BusinessReportService } from './business-report.service';
 import { CreateBusinessReportDto } from './dto/create-business-report.dto';
@@ -24,12 +25,19 @@ import {
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 import { BusinessReport } from './entities/business-report.entity';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
+import { Roles } from 'src/config/security/roles.decorator';
 @ApiTags('Denúncias de Negócios')
 @ApiBearerAuth('access-token')
 @Controller('business-report')
 @UseFilters(new HttpExceptionFilter())
 export class BusinessReportController {
-  constructor(private readonly businessReportService: BusinessReportService) {}
+  constructor(
+    private readonly businessReportService: BusinessReportService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -42,7 +50,11 @@ export class BusinessReportController {
   })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
-  async create(@Body() createBusinessReportDto: CreateBusinessReportDto) {
+  async create(
+    @CurrentUser('sub') userId: string,
+    @Body() createBusinessReportDto: CreateBusinessReportDto,
+  ) {
+    createBusinessReportDto.authorId = userId;
     return await this.businessReportService.create(createBusinessReportDto);
   }
 
@@ -53,6 +65,7 @@ export class BusinessReportController {
     description: 'Lista de denúncias retornada com sucesso.',
     type: [BusinessReport],
   })
+  @Roles('ADMIN')
   async findAll() {
     return await this.businessReportService.findAll();
   }
@@ -66,7 +79,11 @@ export class BusinessReportController {
     type: BusinessReport,
   })
   @ApiResponse({ status: 404, description: 'Denúncia não encontrada.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'businessReport', id);
     return await this.businessReportService.findOne(id);
   }
 
@@ -80,10 +97,13 @@ export class BusinessReportController {
     type: BusinessReport,
   })
   @ApiResponse({ status: 404, description: 'Denúncia não encontrada.' })
+  @Roles('ADMIN')
   async update(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateBusinessReportDto: UpdateBusinessReportDto,
   ) {
+    await this.ownership.assert(user, 'businessReport', id);
     return await this.businessReportService.update(id, updateBusinessReportDto);
   }
 
@@ -93,7 +113,12 @@ export class BusinessReportController {
   @ApiParam({ name: 'id', description: 'ID da denúncia', type: String })
   @ApiResponse({ status: 204, description: 'Denúncia removida com sucesso.' })
   @ApiResponse({ status: 404, description: 'Denúncia não encontrada.' })
-  async remove(@Param('id') id: string) {
+  @Roles('ADMIN')
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'businessReport', id);
     return await this.businessReportService.remove(id);
   }
 }

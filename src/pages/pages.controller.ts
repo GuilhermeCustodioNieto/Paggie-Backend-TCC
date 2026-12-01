@@ -6,6 +6,9 @@ import {
   Patch,
   Param,
   Delete,
+  ParseUUIDPipe,
+  Query,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PagesService } from './pages.service';
 import { CreatePageDto } from './dto/create-page.dto';
@@ -22,13 +25,19 @@ import { Page } from './entities/page.entity';
 
 import { TypePage } from './entities/TypePage';
 import { UpdatePageDto } from './dto/update-page.dto';
-import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import { isAdmin, type AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Páginas')
 @ApiBearerAuth('access-token')
 @Controller('pages')
 export class PagesController {
-  constructor(private readonly pagesService: PagesService) {}
+  constructor(
+    private readonly pagesService: PagesService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Criar uma nova página' })
@@ -39,29 +48,46 @@ export class PagesController {
   })
   @ApiResponse({ status: 404, description: 'Site não encontrado' })
   @ApiBody({ type: CreatePageDto })
-  create(@Body() createPageDto: CreatePageDto) {
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Body() createPageDto: CreatePageDto,
+  ) {
+    await this.ownership.assert(user, 'site', createPageDto.siteId);
     return this.pagesService.create(createPageDto);
   }
 
   @Get()
-  @Public()
   @ApiOperation({ summary: 'Listar todas as páginas' })
   @ApiResponse({
     status: 200,
     description: 'Lista de páginas retornada',
     type: [Page],
   })
-  findAll() {
+  async findAll(
+    @CurrentUser() user: AuthUser,
+    @Query('siteId', new ParseUUIDPipe({ optional: true })) siteId?: string,
+  ) {
+    // Rascunhos não são públicos: páginas de um site só para o dono [S11/S12].
+    if (siteId) {
+      await this.ownership.assert(user, 'site', siteId);
+      return this.pagesService.findAll(siteId);
+    }
+    if (!isAdmin(user)) {
+      throw new ForbiddenException('Informe o site (siteId)');
+    }
     return this.pagesService.findAll();
   }
 
   @Get(':id')
-  @Public()
   @ApiOperation({ summary: 'Buscar uma página pelo ID' })
   @ApiParam({ name: 'id', description: 'ID da página', type: String })
   @ApiResponse({ status: 200, description: 'Página encontrada', type: Page })
   @ApiResponse({ status: 404, description: 'Página não encontrada' })
-  findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'page', id);
     return this.pagesService.findOne(id);
   }
 
@@ -74,6 +100,7 @@ export class PagesController {
   })
   @ApiResponse({ status: 200, description: 'Página encontrada', type: Page })
   @ApiResponse({ status: 404, description: 'Página não encontrada' })
+  @Roles('ADMIN')
   findByType(@Param('type') type: TypePage) {
     return this.pagesService.findByType(type);
   }
@@ -88,7 +115,15 @@ export class PagesController {
     type: Page,
   })
   @ApiResponse({ status: 404, description: 'Página não encontrada' })
-  update(@Param('id') id: string, @Body() updatePageDto: UpdatePageDto) {
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updatePageDto: UpdatePageDto,
+  ) {
+    await this.ownership.assert(user, 'page', id);
+    if (updatePageDto.siteId) {
+      await this.ownership.assert(user, 'site', updatePageDto.siteId);
+    }
     return this.pagesService.update(id, updatePageDto);
   }
 
@@ -97,7 +132,11 @@ export class PagesController {
   @ApiParam({ name: 'id', description: 'ID da página', type: String })
   @ApiResponse({ status: 200, description: 'Página removida com sucesso' })
   @ApiResponse({ status: 404, description: 'Página não encontrada' })
-  remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'page', id);
     return this.pagesService.remove(id);
   }
 }

@@ -6,8 +6,8 @@ import {
   Patch,
   Param,
   Delete,
-  Req,
   UseFilters,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { ReportService } from './report.service';
 import { CreateReportDto } from './dto/create-report.dto';
@@ -20,39 +20,46 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
-import { Public } from 'src/config/security/public.decorator';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
+import { Roles } from 'src/config/security/roles.decorator';
 @ApiTags('Relatórios')
 @ApiBearerAuth('access-token')
 @Controller('report')
 export class ReportController {
-  constructor(private readonly reportService: ReportService) {}
+  constructor(
+    private readonly reportService: ReportService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @UseFilters(new HttpExceptionFilter())
   @ApiOperation({ summary: 'Cria um novo relatório' })
   @ApiResponse({ status: 201, description: 'Relatório criado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Dados inválidos para criação.' })
-  create(@Req() req: any, @Body() createReportDto: CreateReportDto) {
-    const userId = (req as any).user?.sub as string;
+  create(
+    @CurrentUser('sub') userId: string,
+    @Body() createReportDto: CreateReportDto,
+  ) {
     return this.reportService.create(userId, createReportDto);
   }
 
   @Get()
   @UseFilters(new HttpExceptionFilter())
-  @Public()
   @ApiOperation({ summary: 'Lista todos os relatórios' })
   @ApiResponse({
     status: 200,
     description: 'Lista de relatórios retornada com sucesso.',
   })
+  @Roles('ADMIN')
   findAll() {
     return this.reportService.findAll();
   }
 
   @Get(':id')
   @UseFilters(new HttpExceptionFilter())
-  @Public()
   @ApiOperation({ summary: 'Busca um relatório pelo ID' })
   @ApiParam({ name: 'id', description: 'ID do relatório', type: String })
   @ApiResponse({
@@ -60,7 +67,11 @@ export class ReportController {
     description: 'Relatório encontrado com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Relatório não encontrado.' })
-  findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'report', id);
     return this.reportService.findOne(id);
   }
 
@@ -73,7 +84,12 @@ export class ReportController {
     description: 'Relatório atualizado com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Relatório não encontrado.' })
-  update(@Param('id') id: string, @Body() updateReportDto: UpdateReportDto) {
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateReportDto: UpdateReportDto,
+  ) {
+    await this.ownership.assert(user, 'report', id);
     return this.reportService.update(id, updateReportDto);
   }
 
@@ -83,7 +99,11 @@ export class ReportController {
   @ApiParam({ name: 'id', description: 'ID do relatório', type: String })
   @ApiResponse({ status: 200, description: 'Relatório removido com sucesso.' })
   @ApiResponse({ status: 404, description: 'Relatório não encontrado.' })
-  remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'report', id);
     return this.reportService.remove(id);
   }
 }

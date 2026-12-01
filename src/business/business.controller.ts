@@ -12,6 +12,8 @@ import {
   UploadedFile,
   UseInterceptors,
   Query,
+  ParseUUIDPipe,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { BusinessService } from './business.service';
@@ -31,13 +33,20 @@ import { Business } from './entities/business.entity';
 import type { Express } from 'express';
 import { Public } from 'src/config/security/public.decorator';
 import { Roles } from 'src/config/security/roles.decorator';
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import { isAdmin, type AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
+import { imageUploadOptions } from 'src/config/security/upload.options';
 
 @ApiTags('Negócios')
 @ApiBearerAuth('access-token')
 @Controller('business')
 @UseFilters(new HttpExceptionFilter())
 export class BusinessController {
-  constructor(private readonly businessService: BusinessService) {}
+  constructor(
+    private readonly businessService: BusinessService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -54,13 +63,29 @@ export class BusinessController {
     status: 404,
     description: 'Categoria ou vendedor não encontrado.',
   })
-  async create(@Body() createBusinessDto: CreateBusinessDto) {
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Body() createBusinessDto: CreateBusinessDto,
+  ) {
+    // Vendedor sempre cria para si mesmo; só ADMIN escolhe o vendedor [S12].
+    if (isAdmin(user)) {
+      if (!createBusinessDto.sellerId) {
+        throw new ForbiddenException('Informe o vendedor do negócio');
+      }
+    } else {
+      createBusinessDto.sellerId = await this.businessService.sellerIdOfUser(
+        user.sub,
+      );
+    }
+    if (createBusinessDto.addressId) {
+      await this.ownership.assert(user, 'address', createBusinessDto.addressId);
+    }
     return await this.businessService.create(createBusinessDto);
   }
 
   @Patch('upload-logo/:id')
   @Roles('SELLER', 'ADMIN')
-  @UseInterceptors(FileInterceptor('logo'))
+  @UseInterceptors(FileInterceptor('logo', imageUploadOptions()))
   @ApiOperation({ summary: 'Faz upload da logo de um negócio' })
   @ApiParam({ name: 'id', description: 'ID do negócio', type: String })
   @ApiConsumes('multipart/form-data')
@@ -81,15 +106,17 @@ export class BusinessController {
   })
   @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
   async uploadLogo(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
+    await this.ownership.assert(user, 'business', id);
     return await this.businessService.updateLogo(id, file);
   }
 
   @Patch('upload-banner/:id')
   @Roles('SELLER', 'ADMIN')
-  @UseInterceptors(FileInterceptor('banner'))
+  @UseInterceptors(FileInterceptor('banner', imageUploadOptions()))
   @ApiOperation({ summary: 'Faz upload do banner de um negócio' })
   @ApiParam({ name: 'id', description: 'ID do negócio', type: String })
   @ApiConsumes('multipart/form-data')
@@ -110,9 +137,11 @@ export class BusinessController {
   })
   @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
   async uploadBanner(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
+    await this.ownership.assert(user, 'business', id);
     return await this.businessService.updateBanner(id, file);
   }
 
@@ -138,7 +167,7 @@ export class BusinessController {
     type: Business,
   })
   @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return await this.businessService.findOne(id);
   }
 
@@ -174,7 +203,11 @@ export class BusinessController {
     type: Business,
   })
   @ApiResponse({ status: 404, description: 'Negócios não encontrados.' })
-  async findBusinessBySellerId(@Param('id') id: string) {
+  async findBusinessBySellerId(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'seller', id);
     return await this.businessService.findBusinessBySellerId(id);
   }
 
@@ -190,9 +223,18 @@ export class BusinessController {
   })
   @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
   async update(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateBusinessDto: UpdateBusinessDto,
   ) {
+    await this.ownership.assert(user, 'business', id);
+    // Status do negócio (aprovação/bloqueio) é decisão da moderação.
+    if (updateBusinessDto.status !== undefined && !isAdmin(user)) {
+      throw new ForbiddenException('Apenas administradores alteram o status');
+    }
+    if (updateBusinessDto.addressId) {
+      await this.ownership.assert(user, 'address', updateBusinessDto.addressId);
+    }
     return await this.businessService.update(id, updateBusinessDto);
   }
 
@@ -206,7 +248,11 @@ export class BusinessController {
     description: 'Negócio removido com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
-  async remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'business', id);
     return await this.businessService.remove(id);
   }
 }

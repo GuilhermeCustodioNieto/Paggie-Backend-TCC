@@ -34,7 +34,8 @@ export class Order {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => User, { nullable: false, eager: true })
+  // Sem eager: carregar o comprador só quando preciso, sem dados sensíveis [S09].
+  @ManyToOne(() => User, { nullable: false })
   @JoinColumn({ name: 'user_id' })
   user: User;
 

@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   UseFilters,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -20,6 +21,7 @@ import { CreatePaggieReviewDto } from './dto/create-paggie-review.dto';
 import { UpdatePaggieReviewDto } from './dto/update-paggie-review.dto';
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
 
 @ApiTags('Paggie Reviews')
 @Controller('paggie-reviews')
@@ -32,6 +34,7 @@ export class PaggieReviewsController {
   @ApiBody({ type: CreatePaggieReviewDto })
   @ApiResponse({ status: 201, description: 'Avaliação criada com sucesso.' })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
+  @Roles('ADMIN')
   create(@Body() createPaggieReviewDto: CreatePaggieReviewDto) {
     return this.paggieReviewsService.create(createPaggieReviewDto);
   }
@@ -55,7 +58,8 @@ export class PaggieReviewsController {
     description: 'Avaliação encontrada com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Avaliação não encontrada.' })
-  findOne(@Param('id') id: string) {
+  @Public()
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.paggieReviewsService.findOne(id);
   }
 
@@ -72,8 +76,9 @@ export class PaggieReviewsController {
     description: 'Avaliação atualizada com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Avaliação não encontrada.' })
+  @Roles('ADMIN')
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updatePaggieReviewDto: UpdatePaggieReviewDto,
   ) {
     return this.paggieReviewsService.update(id, updatePaggieReviewDto);
@@ -88,7 +93,8 @@ export class PaggieReviewsController {
   })
   @ApiResponse({ status: 200, description: 'Avaliação removida com sucesso.' })
   @ApiResponse({ status: 404, description: 'Avaliação não encontrada.' })
-  remove(@Param('id') id: string) {
+  @Roles('ADMIN')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.paggieReviewsService.remove(id);
   }
 }

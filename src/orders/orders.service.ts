@@ -15,6 +15,15 @@ import { OrderItem } from 'src/order-item/entities/order-item.entity';
 import { Address } from 'src/user/entities/address.entity';
 import { Business } from 'src/business/entities/business.entity';
 
+/** Só o necessário do comprador: nada de senha, foto ou documentos [S09]. */
+export function toOrderBuyer(user: User | undefined) {
+  return user ? { id: user.id, name: user.name, email: user.email } : user;
+}
+
+function withBuyer(order: Order): Order {
+  return { ...order, user: toOrderBuyer(order.user) as User } as Order;
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -31,12 +40,13 @@ export class OrdersService {
     private readonly businessRepository: Repository<Business>,
   ) {}
 
-  async create(dto: CreateOrderDto): Promise<Order> {
+  /** `userId` vem do token (ver controller). Status inicial é sempre PENDING [S15]. */
+  async create(dto: CreateOrderDto & { userId: string }): Promise<Order> {
     const user = await this.usersRepo.findOne({ where: { id: dto.userId } });
     if (!user) throw new NotFoundException('Usuário não encontrado');
 
     const address = await this.addressRepository.findOne({
-      where: { id: dto.addressId },
+      where: { id: dto.addressId, user: { id: user.id } },
     });
     if (!address) throw new NotFoundException('Endereço não encontrado');
 
@@ -75,12 +85,13 @@ export class OrdersService {
       user,
       totalAmount,
       paymentMethod: dto.paymentMethod,
-      status: dto.status ?? OrderStatus.PENDING,
+      status: OrderStatus.PENDING,
       items: orderItems,
       address: address,
       business: business,
     });
     const saved = await this.ordersRepo.save(order);
+    saved.user = toOrderBuyer(user) as User;
 
     // Esvazia carrinho após criar pedido
     await this.cartItemRepo.delete({ cart: { id: cart.id } as any });
@@ -88,11 +99,28 @@ export class OrdersService {
     return saved;
   }
 
-  async findAll(): Promise<Order[]> {
-    return this.ordersRepo.find({
-      order: { createdAt: 'DESC' },
-      relations: ['items', 'address', 'business'],
-    });
+  /**
+   * ADMIN vê todos; os demais veem os pedidos que fizeram e os recebidos
+   * pelos seus negócios [S12].
+   */
+  async findAll(viewerId?: string): Promise<Order[]> {
+    const qb = this.ordersRepo
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.items', 'items')
+      .leftJoinAndSelect('items.produto', 'produto')
+      .leftJoinAndSelect('order.address', 'address')
+      .leftJoinAndSelect('order.business', 'business')
+      .leftJoinAndSelect('order.user', 'buyer')
+      .orderBy('order.createdAt', 'DESC');
+    if (viewerId) {
+      qb.leftJoin('business.seller', 'seller')
+        .leftJoin('seller.user', 'sellerUser')
+        .where('buyer.id = :viewerId OR sellerUser.id = :viewerId', {
+          viewerId,
+        });
+    }
+    const orders = await qb.getMany();
+    return orders.map((o) => withBuyer(o));
   }
 
   async countOrders(): Promise<number> {
@@ -120,20 +148,14 @@ export class OrdersService {
   async findOne(id: string): Promise<Order> {
     const order = await this.ordersRepo.findOne({
       where: { id },
-      relations: ['items', 'address', 'business'],
+      relations: ['items', 'address', 'business', 'user'],
     });
     if (!order) throw new NotFoundException('Pedido não encontrado');
-    return order;
+    return withBuyer(order);
   }
 
   async update(id: string, dto: UpdateOrderDto): Promise<Order> {
     const order = await this.findOne(id);
-
-    if (dto.userId) {
-      const user = await this.usersRepo.findOne({ where: { id: dto.userId } });
-      if (!user) throw new NotFoundException('Usuário não encontrado');
-      order.user = user;
-    }
 
     if (dto.paymentMethod !== undefined) {
       order.paymentMethod = dto.paymentMethod;
@@ -142,7 +164,11 @@ export class OrdersService {
       order.status = dto.status;
     }
 
-    return this.ordersRepo.save(order);
+    await this.ordersRepo.update(id, {
+      status: order.status,
+      paymentMethod: order.paymentMethod,
+    });
+    return order;
   }
 
   async remove(id: string): Promise<void> {

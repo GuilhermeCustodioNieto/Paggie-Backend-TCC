@@ -41,12 +41,14 @@ export class CreateBusinessDto {
   description: string;
 
   @ApiProperty({
-    description: 'ID do vendedor que está criando o negócio',
+    description:
+      'ID do vendedor dono do negócio. Só ADMIN informa; para vendedor vem do token.',
     example: 'a1b2c3d4-e5f6-7890-ab12-cd34ef567890',
+    required: false,
   })
   @IsUUID()
-  @IsNotEmpty()
-  sellerId: string;
+  @IsOptional()
+  sellerId?: string;
 
   @ApiProperty({
     description: 'ID do endereço associado (opcional)',

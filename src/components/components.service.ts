@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Not } from 'typeorm';
 import { Component } from './entities/component.entity';
@@ -69,6 +73,20 @@ export class ComponentsService {
       pageId,
       props: dto.props,
     };
+  }
+
+  /**
+   * IDs de componente são gerados pelo cliente: impede que um upsert
+   * sobrescreva componente de outra página (de outro dono) [S12].
+   */
+  async assertIdsAvailableFor(ids: string[], pageId: string): Promise<void> {
+    if (ids.length === 0) return;
+    const taken = await this.componentRepository.count({
+      where: { id: In(ids), pageId: Not(pageId) },
+    });
+    if (taken > 0) {
+      throw new ForbiddenException('Componente pertence a outra página');
+    }
   }
 
   /** Insere ou atualiza um componente (parametrizado; sem SQL montado à mão). */

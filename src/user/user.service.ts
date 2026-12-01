@@ -4,6 +4,7 @@ import { User } from './entities/user.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -204,6 +205,13 @@ export class UserService {
       throw new NotFoundException(`Usuário com ID ${id} não encontrado`);
 
     const { ...userData } = updateUserDto;
+
+    // Endereços aninhados só podem ser os do próprio usuário (cascade salvaria
+    // e "adotaria" o endereço de outra pessoa pelo id) [S12].
+    const ownIds = new Set(user.addresses?.map((a) => a.id));
+    if (userData.addresses?.some((a) => a.id && !ownIds.has(a.id))) {
+      throw new ForbiddenException('Endereço não pertence ao usuário');
+    }
 
     this.userRepository.merge(user, userData);
     await this.userRepository.save(user);

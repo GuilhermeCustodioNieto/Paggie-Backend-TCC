@@ -37,7 +37,10 @@ export class AddressService {
     const address = await this.addressRepository.findOne({ where: { id } });
     if (!address) throw new Error('Endereço não encontrado');
 
-    this.addressRepository.merge(address, updateAddressDto);
+    // O id vem da rota; um `id` no body não pode redirecionar a escrita.
+    const { id: _ignored, ...data } = updateAddressDto;
+    void _ignored;
+    this.addressRepository.merge(address, data);
     return this.addressRepository.save(address);
   }
 

@@ -6,6 +6,7 @@ import {
   Patch,
   Param,
   Delete,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { CategoryService } from './category.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -20,6 +21,7 @@ import {
 } from '@nestjs/swagger';
 import { Category } from './entities/category.entity';
 import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
 
 @ApiTags('Categorias de Negócios')
 @ApiBearerAuth('access-token')
@@ -36,6 +38,7 @@ export class CategoryController {
     type: Category,
   })
   @ApiResponse({ status: 400, description: 'Dados inválidos' })
+  @Roles('ADMIN')
   async create(@Body() createCategoryDto: CreateCategoryDto) {
     return await this.categoryService.create(createCategoryDto);
   }
@@ -76,8 +79,9 @@ export class CategoryController {
     type: Category,
   })
   @ApiResponse({ status: 404, description: 'Categoria não encontrada' })
+  @Roles('ADMIN')
   async update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateCategoryDto: UpdateCategoryDto,
   ) {
     return await this.categoryService.update(id, updateCategoryDto);
@@ -88,7 +92,8 @@ export class CategoryController {
   @ApiParam({ name: 'id', type: 'string', description: 'ID da categoria' })
   @ApiResponse({ status: 200, description: 'Categoria removida' })
   @ApiResponse({ status: 404, description: 'Categoria não encontrada' })
-  async remove(@Param('id') id: string) {
+  @Roles('ADMIN')
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
     return await this.categoryService.remove(id);
   }
 }

@@ -1,9 +1,16 @@
-import { PartialType } from '@nestjs/swagger';
-import { CreateOrderDto } from './create-order.dto';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEnum, IsOptional } from 'class-validator';
 import { OrderStatus, PaymentMethod } from '../entities/order.entity';
 
-export class UpdateOrderDto extends PartialType(CreateOrderDto) {
-	// Apenas para registrar os enums no Swagger corretamente quando partial
-	status?: OrderStatus;
-	paymentMethod?: PaymentMethod;
+/** Comprador, endereço e itens não mudam depois de criado o pedido. */
+export class UpdateOrderDto {
+  @ApiPropertyOptional({ enum: OrderStatus })
+  @IsOptional()
+  @IsEnum(OrderStatus)
+  status?: OrderStatus;
+
+  @ApiPropertyOptional({ enum: PaymentMethod })
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
 }

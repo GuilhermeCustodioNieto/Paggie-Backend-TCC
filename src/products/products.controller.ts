@@ -11,6 +11,7 @@ import {
   UploadedFiles,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -26,19 +27,25 @@ import {
 } from '@nestjs/swagger';
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 import { Public } from 'src/config/security/public.decorator';
+import { imageUploadOptions } from 'src/config/security/upload.options';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { Express } from 'express';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Produtos')
 @ApiBearerAuth('access-token')
 @Controller('products')
 @UseFilters(new HttpExceptionFilter())
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    private readonly productsService: ProductsService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
-  @Public()
-  @UseInterceptors(FilesInterceptor('images'))
+  @UseInterceptors(FilesInterceptor('images', 10, imageUploadOptions(10)))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     description: 'Criação de produto com imagens',
@@ -57,14 +64,16 @@ export class ProductsController {
     },
   })
   async create(
-    @Body() body: any,
+    @CurrentUser() user: AuthUser,
+    @Body() body: CreateProductDto,
     @UploadedFiles() files: Express.Multer.File[],
   ) {
+    await this.ownership.assert(user, 'business', body.businessId);
     return this.productsService.create(body, files);
   }
 
   @Patch('upload-images/:id')
-  @UseInterceptors(FilesInterceptor('images'))
+  @UseInterceptors(FilesInterceptor('images', 10, imageUploadOptions(10)))
   @ApiOperation({ summary: 'Faz upload de múltiplas imagens do produto' })
   @ApiParam({ name: 'id', description: 'ID do produto', type: String })
   @ApiConsumes('multipart/form-data')
@@ -83,9 +92,11 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Imagens enviadas com sucesso.' })
   @ApiResponse({ status: 404, description: 'Produto não encontrado.' })
   async uploadImages(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @UploadedFiles() files: Express.Multer.File[],
   ) {
+    await this.ownership.assert(user, 'product', id);
     return this.productsService.uploadImages(id, files);
   }
 
@@ -106,7 +117,7 @@ export class ProductsController {
   @ApiParam({ name: 'id', description: 'ID do produto', type: String })
   @ApiResponse({ status: 200, description: 'Produto encontrado com sucesso.' })
   @ApiResponse({ status: 404, description: 'Produto não encontrado.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.productsService.findOne(id);
   }
 
@@ -121,26 +132,30 @@ export class ProductsController {
   }
 
   @Patch(':id')
-  @Public()
   @ApiOperation({ summary: 'Atualiza os da dos de um produto' })
   @ApiParam({ name: 'id', description: 'ID do produto', type: String })
   @ApiResponse({ status: 200, description: 'Produto atualizado com sucesso.' })
   @ApiResponse({ status: 404, description: 'Produto não encontrado.' })
   async update(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateProductDto: UpdateProductDto,
   ) {
+    await this.ownership.assert(user, 'product', id);
     return this.productsService.update(id, updateProductDto);
   }
 
   @Delete(':id')
-  @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove um produto pelo ID' })
   @ApiParam({ name: 'id', description: 'ID do produto', type: String })
   @ApiResponse({ status: 204, description: 'Produto removido com sucesso.' })
   @ApiResponse({ status: 404, description: 'Produto não encontrado.' })
-  async remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'product', id);
     return this.productsService.remove(id);
   }
 }

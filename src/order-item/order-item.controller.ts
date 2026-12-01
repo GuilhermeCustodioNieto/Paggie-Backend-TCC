@@ -7,6 +7,7 @@ import {
   Put,
   Delete,
   UseFilters,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { OrderItemService } from './order-item.service';
 import { CreateOrderItemDto } from './dto/create-order-item.dto';
@@ -20,18 +21,23 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { OrderItem } from './entities/order-item.entity';
-import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Itens do Pedido')
 @ApiBearerAuth('access-token')
 @Controller('order-item')
 @UseFilters(new HttpExceptionFilter())
 export class OrderItemController {
-  constructor(private readonly orderItemService: OrderItemService) {}
+  constructor(
+    private readonly orderItemService: OrderItemService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
-  @Public()
   @ApiOperation({ summary: 'Cria um item do pedido' })
   @ApiResponse({
     status: 201,
@@ -39,12 +45,12 @@ export class OrderItemController {
     type: OrderItem,
   })
   @ApiBody({ type: CreateOrderItemDto })
+  @Roles('ADMIN')
   async create(@Body() createOrderItemDto: CreateOrderItemDto) {
     return this.orderItemService.create(createOrderItemDto);
   }
 
   @Get()
-  @Public()
   @ApiOperation({ summary: 'Lista todos os itens do pedido' })
   @ApiResponse({
     status: 200,
@@ -52,12 +58,12 @@ export class OrderItemController {
     type: OrderItem,
     isArray: true,
   })
+  @Roles('ADMIN')
   async findAll() {
     return this.orderItemService.findAll();
   }
 
   @Get(':id')
-  @Public()
   @ApiOperation({ summary: 'Busca um item por ID' })
   @ApiParam({ name: 'id', description: 'ID do item', type: String })
   @ApiResponse({
@@ -66,12 +72,15 @@ export class OrderItemController {
     type: OrderItem,
   })
   @ApiResponse({ status: 404, description: 'Item não encontrado.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'orderItem', id);
     return this.orderItemService.findOne(id);
   }
 
   @Put(':id')
-  @Public()
   @ApiOperation({ summary: 'Atualiza um item do pedido' })
   @ApiParam({ name: 'id', description: 'ID do item', type: String })
   @ApiBody({ type: UpdateOrderItemDto })
@@ -80,19 +89,20 @@ export class OrderItemController {
     description: 'Item atualizado com sucesso.',
     type: OrderItem,
   })
+  @Roles('ADMIN')
   async update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateOrderItemDto: UpdateOrderItemDto,
   ) {
     return this.orderItemService.update(id, updateOrderItemDto);
   }
 
   @Delete(':id')
-  @Public()
   @ApiOperation({ summary: 'Remove um item do pedido' })
   @ApiParam({ name: 'id', description: 'ID do item', type: String })
   @ApiResponse({ status: 200, description: 'Item removido com sucesso.' })
-  async remove(@Param('id') id: string) {
+  @Roles('ADMIN')
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.orderItemService.remove(id);
   }
 }

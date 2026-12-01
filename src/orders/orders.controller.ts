@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   UseFilters,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -20,43 +21,59 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
-import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import { isAdmin, type AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Pedidos')
 @ApiBearerAuth('access-token')
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @UseFilters(new HttpExceptionFilter())
   @ApiOperation({ summary: 'Cria um novo pedido' })
   @ApiResponse({ status: 201, description: 'Pedido criado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Dados inválidos para criação.' })
-  create(@Body() createOrderDto: CreateOrderDto): Promise<Order> {
-    return this.ordersService.create(createOrderDto);
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body() createOrderDto: CreateOrderDto,
+  ): Promise<Order> {
+    const userId =
+      isAdmin(user) && createOrderDto.userId ? createOrderDto.userId : user.sub;
+    return this.ordersService.create({ ...createOrderDto, userId });
   }
 
   @Get()
   @UseFilters(new HttpExceptionFilter())
-  @Public()
   @ApiOperation({ summary: 'Lista todos os pedidos' })
   @ApiResponse({
     status: 200,
     description: 'Lista de pedidos retornada com sucesso.',
   })
-  findAll(): Promise<Order[]> {
-    return this.ordersService.findAll();
+  findAll(@CurrentUser() user: AuthUser): Promise<Order[]> {
+    return this.ordersService.findAll(isAdmin(user) ? undefined : user.sub);
   }
 
   @Get(':id')
   @UseFilters(new HttpExceptionFilter())
-  @Public()
   @ApiOperation({ summary: 'Busca um pedido pelo ID' })
   @ApiParam({ name: 'id', description: 'ID do pedido', type: String })
   @ApiResponse({ status: 200, description: 'Pedido encontrado com sucesso.' })
   @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
-  findOne(@Param('id') id: string): Promise<Order> {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<Order> {
+    await this.ownership.assertAny(user, [
+      ['order', id],
+      ['orderSeller', id],
+    ]);
     return this.ordersService.findOne(id);
   }
 
@@ -69,10 +86,13 @@ export class OrdersController {
     description: 'Pedido atualizado com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
-  update(
-    @Param('id') id: string,
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateOrderDto: UpdateOrderDto,
   ): Promise<Order> {
+    // Status/pagamento: vendedor do negócio ou ADMIN; o comprador não [S15].
+    await this.ownership.assert(user, 'orderSeller', id);
     return this.ordersService.update(id, updateOrderDto);
   }
 
@@ -82,7 +102,8 @@ export class OrdersController {
   @ApiParam({ name: 'id', description: 'ID do pedido', type: String })
   @ApiResponse({ status: 200, description: 'Pedido removido com sucesso.' })
   @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
-  remove(@Param('id') id: string): Promise<void> {
+  @Roles('ADMIN')
+  remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.ordersService.remove(id);
   }
 
@@ -94,6 +115,7 @@ export class OrdersController {
     status: 200,
     description: 'Total de vendas retornado com sucesso.',
   })
+  @Roles('ADMIN')
   getSalesCount(): Promise<number> {
     return this.ordersService.countOrders();
   }
@@ -104,6 +126,7 @@ export class OrdersController {
     status: 200,
     description: 'Contagem de vendas por vendedor retornada com sucesso.',
   })
+  @Roles('ADMIN')
   countSalesBySeller(): Promise<any> {
     return this.ordersService.countSalesBySeller();
   }

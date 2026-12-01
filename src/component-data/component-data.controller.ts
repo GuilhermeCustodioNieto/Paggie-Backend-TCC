@@ -8,9 +8,9 @@ import {
   Delete,
   UploadedFile,
   UseInterceptors,
-  UseFilters,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
@@ -27,13 +27,20 @@ import { CreateComponentDataDto } from './dto/create-component-data.dto';
 import { UpdateComponentDataDto } from './dto/update-component-data.dto';
 import { ComponentData } from './entities/component-data.entity';
 import type { Express } from 'express';
-import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
+import { imageUploadOptions } from 'src/config/security/upload.options';
 
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 @ApiTags('Component Data')
-@Public()
+@ApiBearerAuth('access-token')
 @Controller('component-data')
 export class ComponentDataController {
-  constructor(private readonly componentDataService: ComponentDataService) {}
+  constructor(
+    private readonly componentDataService: ComponentDataService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -46,12 +53,20 @@ export class ComponentDataController {
   })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 404, description: 'Componente não encontrado.' })
-  async create(@Body() createComponentDataDto: CreateComponentDataDto) {
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Body() createComponentDataDto: CreateComponentDataDto,
+  ) {
+    await this.ownership.assert(
+      user,
+      'component',
+      createComponentDataDto.componentId,
+    );
     return await this.componentDataService.create(createComponentDataDto);
   }
 
   @Patch('upload-image/:id')
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
   @ApiOperation({
     summary: 'Faz upload ou atualização da imagem do ComponentData',
   })
@@ -74,9 +89,11 @@ export class ComponentDataController {
   })
   @ApiResponse({ status: 404, description: 'ComponentData não encontrado.' })
   async uploadImage(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
+    await this.ownership.assert(user, 'componentData', id);
     return await this.componentDataService.updateImage(id, file);
   }
 
@@ -87,6 +104,7 @@ export class ComponentDataController {
     description: 'Lista retornada com sucesso.',
     type: [ComponentData],
   })
+  @Roles('ADMIN')
   async findAll() {
     return await this.componentDataService.findAll();
   }
@@ -100,7 +118,11 @@ export class ComponentDataController {
     type: ComponentData,
   })
   @ApiResponse({ status: 404, description: 'ComponentData não encontrado.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'componentData', id);
     return await this.componentDataService.findOne(id);
   }
 
@@ -115,9 +137,18 @@ export class ComponentDataController {
   })
   @ApiResponse({ status: 404, description: 'ComponentData não encontrado.' })
   async update(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateComponentDataDto: UpdateComponentDataDto,
   ) {
+    await this.ownership.assert(user, 'componentData', id);
+    if (updateComponentDataDto.componentId !== undefined) {
+      await this.ownership.assert(
+        user,
+        'component',
+        updateComponentDataDto.componentId,
+      );
+    }
     return await this.componentDataService.update(id, updateComponentDataDto);
   }
 
@@ -130,7 +161,11 @@ export class ComponentDataController {
     description: 'ComponentData removido com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'ComponentData não encontrado.' })
-  async remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'componentData', id);
     return await this.componentDataService.remove(id);
   }
 }
