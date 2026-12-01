@@ -35,8 +35,9 @@ export class User {
   @Column({ length: 20, nullable: true })
   phone: string;
 
+  /** Nunca carregada por padrão; use `addSelect('user.password')` [S09]. */
   @Exclude()
-  @Column({ length: 255 })
+  @Column({ length: 255, select: false })
   password: string;
 
   @Column({ type: 'date', name: 'birth_date', nullable: true })

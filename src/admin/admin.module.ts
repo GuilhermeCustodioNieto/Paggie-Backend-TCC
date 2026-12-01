@@ -13,6 +13,7 @@ import { AccessLevel } from 'src/access-level/entities/access-level.entity';
 import { Seller } from 'src/seller/entities/seller.entity';
 import { Site } from 'src/site/entities/site.entity';
 import { Business } from 'src/business/entities/business.entity';
+import { AuthModule } from 'src/auth/auth.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { Business } from 'src/business/entities/business.entity';
     ]),
     forwardRef(() => UserModule),
     EmailModule,
+    AuthModule,
     ProductsModule,
     SellerModule,
     OrdersModule,

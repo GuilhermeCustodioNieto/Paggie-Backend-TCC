@@ -27,7 +27,7 @@ export class AddressService {
     if (createAddressDto.userId) {
       const user = await this.userService.findOne(createAddressDto.userId);
       if (!user) throw new Error('Usuário não encontrado');
-      address.user = user;
+      address.user = { id: user.id } as User;
     }
 
     return this.addressRepository.save(address);

@@ -50,6 +50,29 @@ export class EnvironmentVariables {
   @MinLength(32)
   JWT_SECRET: string;
 
+  /** Validade do access token (padrão 1h) e do refresh (padrão 7d) [S18]. */
+  @IsOptional()
+  @IsString()
+  JWT_EXPIRES_IN?: string;
+
+  @IsOptional()
+  @IsString()
+  JWT_REFRESH_EXPIRES_IN?: string;
+
+  /** Primeiro administrador, criado no boot se ainda não houver nenhum [S03]. */
+  @IsOptional()
+  @IsString()
+  ADMIN_NAME?: string;
+
+  @IsOptional()
+  @IsString()
+  ADMIN_EMAIL?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  ADMIN_PASSWORD?: string;
+
   // E-mail
   @IsString()
   @IsNotEmpty()

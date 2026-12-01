@@ -1,14 +1,5 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsString,
-  IsEmail,
-  IsDateString,
-  IsOptional,
-  IsNotEmpty,
-  MinLength,
-  MaxLength,
-  IsPhoneNumber,
-} from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { IsEmail, IsNotEmpty, MaxLength } from 'class-validator';
 
 export class ForgotPassword {
   @ApiProperty({
@@ -16,7 +7,7 @@ export class ForgotPassword {
     example: 'examplo@email.com',
     maxLength: 255,
   })
-  @IsString()
+  @IsEmail()
   @IsNotEmpty()
   @MaxLength(255)
   email: string;

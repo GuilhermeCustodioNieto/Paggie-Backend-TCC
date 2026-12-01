@@ -9,6 +9,7 @@ import {
   UseFilters,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { SellerService } from './seller.service';
 import { CreateSellerDto } from './dto/create-seller.dto';
@@ -25,16 +26,23 @@ import {
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 import { Seller } from './entities/seller.entity';
 import { UpgradeSellerDto } from './dto/upgrade-seller.dto';
-import { Public } from 'src/config/security/public.decorator';
+import { Roles } from 'src/config/security/roles.decorator';
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
+import { OwnershipService } from 'src/config/security/ownership.service';
 
 @ApiTags('Vendedores')
 @ApiBearerAuth('access-token')
 @Controller('sellers')
 @UseFilters(new HttpExceptionFilter())
 export class SellerController {
-  constructor(private readonly sellerService: SellerService) {}
+  constructor(
+    private readonly sellerService: SellerService,
+    private readonly ownership: OwnershipService,
+  ) {}
 
   @Post()
+  @Roles('ADMIN')
   @UseFilters(new HttpExceptionFilter())
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -53,7 +61,6 @@ export class SellerController {
   }
 
   @Post('upgrade')
-  @Public()
   @UseFilters(new HttpExceptionFilter())
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Atualiza um usuário existente para vendedor' })
@@ -67,11 +74,16 @@ export class SellerController {
     description: 'Dados inválidos para atualização.',
   })
   @ApiResponse({ status: 404, description: 'Usuário não encontrado.' })
-  async upgrade(@Body() upgradeSellerDto: UpgradeSellerDto) {
-    return this.sellerService.newRegister(upgradeSellerDto);
+  async upgrade(
+    @CurrentUser() user: AuthUser,
+    @Body() upgradeSellerDto: UpgradeSellerDto,
+  ) {
+    // O usuário promovido é sempre o do token [S05].
+    return this.sellerService.newRegister(user.sub, upgradeSellerDto);
   }
 
   @Get()
+  @Roles('ADMIN')
   @UseFilters(new HttpExceptionFilter())
   @ApiOperation({ summary: 'Lista todos os vendedores' })
   @ApiResponse({
@@ -93,7 +105,11 @@ export class SellerController {
     type: Seller,
   })
   @ApiResponse({ status: 404, description: 'Vendedor não encontrado.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'seller', id);
     return this.sellerService.findOne(id);
   }
 
@@ -113,9 +129,11 @@ export class SellerController {
   })
   @ApiResponse({ status: 404, description: 'Vendedor não encontrado.' })
   async update(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateSellerDto: UpdateSellerDto,
   ) {
+    await this.ownership.assert(user, 'seller', id);
     return this.sellerService.update(id, updateSellerDto);
   }
 
@@ -125,8 +143,17 @@ export class SellerController {
   @ApiOperation({ summary: 'Atualiza o plano do vendedor' })
   @ApiParam({ name: 'id', description: 'ID do vendedor', type: String })
   @ApiBody({ type: UpdateSellerPlanDto })
-  @ApiResponse({ status: 200, description: 'Plano atualizado com sucesso.', type: Seller })
-  async updatePlan(@Param('id') id: string, @Body() body: UpdateSellerPlanDto) {
+  @ApiResponse({
+    status: 200,
+    description: 'Plano atualizado com sucesso.',
+    type: Seller,
+  })
+  async updatePlan(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateSellerPlanDto,
+  ) {
+    await this.ownership.assert(user, 'seller', id);
     return this.sellerService.updatePlan(id, body.planId);
   }
 
@@ -137,7 +164,11 @@ export class SellerController {
   @ApiParam({ name: 'id', description: 'ID do vendedor', type: String })
   @ApiResponse({ status: 204, description: 'Vendedor removido com sucesso.' })
   @ApiResponse({ status: 404, description: 'Vendedor não encontrado.' })
-  async remove(@Param('id') id: string) {
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'seller', id);
     return this.sellerService.remove(id);
   }
 }

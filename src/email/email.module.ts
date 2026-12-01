@@ -1,12 +1,12 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { HandlebarsAdapter } from '@nestjs-modules/mailer/dist/adapters/handlebars.adapter';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import * as path from 'path';
 import { EmailService } from './email.service';
 import { EmailController } from './email.controller';
-import { JwtModule } from '@nestjs/jwt';
-import { UserModule } from '../user/user.module';
+import { AuthModule } from '../auth/auth.module';
+import { EmailVerificationModule } from './verification/email-verification.module';
 
 @Module({
   imports: [
@@ -36,14 +36,8 @@ import { UserModule } from '../user/user.module';
       }),
     }),
     ConfigModule,
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow('JWT_SECRET'),
-        signOptions: { expiresIn: '2m' },
-      }),
-    }),
-    UserModule,
+    AuthModule,
+    EmailVerificationModule,
   ],
   controllers: [EmailController],
   providers: [EmailService],

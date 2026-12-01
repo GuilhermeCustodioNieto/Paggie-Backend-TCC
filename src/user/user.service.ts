@@ -6,12 +6,9 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
-import { randomBytes, scrypt as _scrypt } from 'crypto';
-import { promisify } from 'util';
-import { JwtService } from '@nestjs/jwt';
+import { PasswordService } from 'src/config/security/password.service';
 import { UpdatePasswordDto } from './dto/update-password.dto';
 import { plainToInstance } from 'class-transformer';
 import { Address } from './entities/address.entity';
@@ -20,8 +17,8 @@ import { Cart } from 'src/cart/entities/cart.entity';
 import { AccessLevel } from 'src/access-level/entities/access-level.entity';
 import { Seller } from 'src/seller/entities/seller.entity';
 import sharp from 'sharp';
-
-const scrypt = promisify(_scrypt);
+import { PublicUser, toPublicUser } from './user.presenter';
+import { EmailVerificationService } from 'src/email/verification/email-verification.service';
 
 @Injectable()
 export class UserService {
@@ -41,7 +38,8 @@ export class UserService {
     @InjectRepository(Seller)
     private readonly sellerRepository: Repository<Seller>,
 
-    private readonly jwtService: JwtService,
+    private readonly passwords: PasswordService,
+    private readonly emailVerification: EmailVerificationService,
     private readonly addressService: AddressService,
   ) {}
 
@@ -54,13 +52,12 @@ export class UserService {
     });
     if (existingUser) throw new BadRequestException('Usuário já existente');
 
-    const salt = randomBytes(8).toString('hex');
-    const hash = (await scrypt(password, salt, 32)) as Buffer;
-    const saltAndHash = `${salt}.${hash.toString('hex')}`;
+    // Só cadastra e-mail confirmado pelo código enviado [S13].
+    await this.emailVerification.consume(email);
 
     const user = this.userRepository.create({
       ...createUserDto,
-      password: saltAndHash,
+      password: await this.passwords.hash(password),
     });
 
     // Define nível de acesso padrão
@@ -87,90 +84,19 @@ export class UserService {
     return { success: true };
   }
 
-  // --- LOGIN ---
-  async logIn(
-    email: string,
-    password: string,
-  ): Promise<{ user: any; accessToken: string }> {
-    const user = await this.userRepository.findOne({
-      where: { email },
-      relations: ['accessLevel', 'seller', 'seller.plan'],
-    });
-    if (!user) throw new UnauthorizedException('Credenciais inválidas');
-
-    const valid = await this.validateUser(user, password);
-    if (!valid) throw new UnauthorizedException('Credenciais inválidas');
-
-    if (user.status !== 'ACTIVE') {
-      throw new UnauthorizedException('Sem permissão para entrar!');
-    }
-
-    const payload = {
-      username: user.email,
-      sub: user.id,
-      accessLevel: user.accessLevel?.name ?? 'COMMON',
-      status: user.status,
-      seller: user.seller,
-    };
-
-    // Remove a senha do retorno
-    const { password: _, ...result } = user;
-
-    // Adiciona a imagem de perfil em base64 (se existir)
-    const userWithImage: any = { ...result };
-    if (user.profilePicture) {
-      userWithImage.profilePictureBase64 = `data:image/jpeg;base64,${user.profilePicture.toString('base64')}`;
-    } else {
-      userWithImage.profilePictureBase64 = null;
-    }
-
-    return { user: userWithImage, accessToken: this.jwtService.sign(payload) };
-  }
-
-  async logInWithoutPassword(
-    email: string,
-  ): Promise<{ user: any; accessToken: string }> {
-    const user = await this.userRepository.findOne({
-      where: { email },
-      relations: ['accessLevel'],
-    });
-    if (!user) throw new UnauthorizedException('Credenciais inválidas');
-
-    if (user.accessLevel.name !== 'SELLER') {
-      throw new UnauthorizedException('O usuário não é vendedor');
-    }
-
-    const payload = {
-      username: user.email,
-      sub: user.id,
-      accessLevel: user.accessLevel?.name,
-      status: user.status,
-    };
-
-    // Remove a senha do retorno
-    const { password: _, ...result } = user;
-
-    // Adiciona a imagem de perfil em base64 (se existir)
-    const userWithImage: any = { ...result };
-    if (user.profilePicture) {
-      userWithImage.profilePictureBase64 = `data:image/jpeg;base64,${user.profilePicture.toString('base64')}`;
-    } else {
-      userWithImage.profilePictureBase64 = null;
-    }
-
-    return { user: userWithImage, accessToken: this.jwtService.sign(payload) };
-  }
-
-  // --- VALIDATE USER ---
-  async validateUser(user: User, password: string): Promise<boolean> {
-    const [salt, storedHash] = user.password.split('.');
-    const hash = (await scrypt(password, salt, 32)) as Buffer;
-    return storedHash === hash.toString('hex');
-  }
-
   // --- CRUD BÁSICO ---
-  async create(createUserDto: CreateUserDto): Promise<User> {
-    const user = this.userRepository.create(createUserDto);
+  /** Criação pelo painel administrativo: mesma regra de hash do signup [S10]. */
+  async create(createUserDto: CreateUserDto) {
+    const existing = await this.userRepository.findOne({
+      where: { email: createUserDto.email },
+    });
+    if (existing) throw new BadRequestException('Usuário já existente');
+
+    const user = this.userRepository.create({
+      ...createUserDto,
+      password: await this.passwords.hash(createUserDto.password),
+      createdAt: new Date(),
+    });
 
     const commonLevel = await this.accessLevelRepository.findOne({
       where: { name: 'COMMON' },
@@ -188,27 +114,18 @@ export class UserService {
     const cart = this.cartRepository.create({ user: savedUser, freight: 0 });
     await this.cartRepository.save(cart);
 
-    return savedUser;
+    return toPublicUser(savedUser);
   }
 
-  async findAll(): Promise<any[]> {
+  async findAll(): Promise<PublicUser[]> {
     const users = await this.userRepository.find({
       relations: ['accessLevel', 'addresses', 'seller'],
     });
-
-    // Adiciona base64 e remove Buffer
-    return users.map((u) => {
-      const result = { ...u } as any;
-      if (u.profilePicture) {
-        result.profilePictureBase64 = `data:image/jpeg;base64,${u.profilePicture.toString('base64')}`;
-      }
-      delete result.profilePicture;
-      return result;
-    });
+    return users.map((u) => toPublicUser(u));
   }
 
-  // Lista usuários cujo nível de acesso é diferente de "Inativo" (para dashboard)
-  async findAllForDashboard(): Promise<any[]> {
+  // Lista usuários cujo status é diferente de "INACTIVE" (para dashboard)
+  async findAllForDashboard(): Promise<PublicUser[]> {
     const users = await this.userRepository
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.accessLevel', 'accessLevel')
@@ -216,33 +133,25 @@ export class UserService {
       .leftJoinAndSelect('user.seller', 'seller')
       .where('user.status <> :status', { status: 'INACTIVE' })
       .getMany();
-
-    return users.map((u) => {
-      const result = { ...u } as any;
-      if (u.profilePicture) {
-        result.profilePictureBase64 = `data:image/jpeg;base64,${u.profilePicture.toString('base64')}`;
-      }
-      delete result.profilePicture;
-      return result;
-    });
+    return users.map((u) => toPublicUser(u));
   }
 
-  async findOne(id: string): Promise<any> {
+  async findOne(id: string): Promise<PublicUser> {
     const user = await this.userRepository.findOne({
       where: { id },
       relations: ['accessLevel', 'addresses', 'seller'],
     });
     if (!user)
       throw new NotFoundException(`Usuário com ID ${id} não encontrado`);
+    return toPublicUser(user);
+  }
 
-    const result = plainToInstance(User, user) as any;
-
-    if (user.profilePicture) {
-      result.profilePictureBase64 = `data:image/jpeg;base64,${user.profilePicture.toString('base64')}`;
-    }
-
-    delete result.profilePicture;
-    return result;
+  async isEmailAvailable(email: string): Promise<{ available: boolean }> {
+    const count = await this.userRepository
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = LOWER(:email)', { email })
+      .getCount();
+    return { available: count === 0 };
   }
 
   async findOneByEmail(email: string): Promise<User | null> {
@@ -308,63 +217,15 @@ export class UserService {
   }
 
   // --- SENHAS ---
-  async updatePassword(id: string, updatePasswordDto: UpdatePasswordDto) {
-    const user = await this.userRepository.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('Usuário não encontrado');
-
-    const [salt, storedHash] = user.password.split('.');
-
-    if (!updatePasswordDto.password) {
-      throw new BadRequestException('Senha atual é obrigatória');
-    }
-
-    const hash = (await scrypt(updatePasswordDto.password, salt, 32)) as Buffer;
-    if (storedHash !== hash.toString('hex')) {
-      throw new BadRequestException('Senha atual incorreta');
-    }
-
+  assertPasswordConfirmation(dto: UpdatePasswordDto): void {
     if (
-      updatePasswordDto.newPassword !== updatePasswordDto.confirmNewPassword
+      dto.confirmNewPassword !== undefined &&
+      dto.newPassword !== dto.confirmNewPassword
     ) {
       throw new BadRequestException(
         'A nova senha e a confirmação não coincidem',
       );
     }
-
-    const newSalt = randomBytes(8).toString('hex');
-    const newHash = (await scrypt(
-      updatePasswordDto.newPassword,
-      newSalt,
-      32,
-    )) as Buffer;
-    user.password = `${newSalt}.${newHash.toString('hex')}`;
-    await this.userRepository.save(user);
-
-    return { success: true };
-  }
-
-  async recoveryPassword(id: string, updatePasswordDto: UpdatePasswordDto) {
-    const user = await this.userRepository.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('Usuário não encontrado');
-
-    if (
-      updatePasswordDto.newPassword !== updatePasswordDto.confirmNewPassword
-    ) {
-      throw new BadRequestException(
-        'A nova senha e a confirmação não coincidem',
-      );
-    }
-
-    const newSalt = randomBytes(8).toString('hex');
-    const newHash = (await scrypt(
-      updatePasswordDto.newPassword,
-      newSalt,
-      32,
-    )) as Buffer;
-    user.password = `${newSalt}.${newHash.toString('hex')}`;
-    await this.userRepository.save(user);
-
-    return { success: true };
   }
 
   // --- STATUS ---
@@ -415,55 +276,20 @@ export class UserService {
   }
 
   // --- UPLOAD DE IMAGEM ---
-  async uploadImage(id: string, image: Express.Multer.File) {
-    const user = await this.findOne(id);
-    if (!user) throw new NotFoundException('Usuário não encontrado');
+  async uploadImage(
+    id: string,
+    image: Express.Multer.File,
+  ): Promise<PublicUser> {
+    if (!image) throw new BadRequestException('Imagem é obrigatória');
+    const exists = await this.userRepository.exists({ where: { id } });
+    if (!exists) throw new NotFoundException('Usuário não encontrado');
 
     const jpegBuffer = await sharp(image.buffer)
       .resize({ width: 200 })
       .jpeg({ quality: 100 })
       .toBuffer();
 
-    user.profilePicture = jpegBuffer;
-
-    await this.userRepository.save(user);
-
-    const result = { ...user } as any;
-    result.profilePictureBase64 = `data:image/jpeg;base64,${user.profilePicture.toString('base64')}`;
-    delete result.profilePicture;
-    return result;
-  }
-
-  // --- GENERATE NEW TOKEN FOR USER ---
-  async generateNewToken(
-    userId: string,
-  ): Promise<{ user: any; accessToken: string }> {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-      relations: ['accessLevel'],
-    });
-
-    if (!user) throw new NotFoundException('Usuário não encontrado');
-
-    const payload = {
-      username: user.email,
-      sub: user.id,
-      accessLevel: user.accessLevel.name,
-      status: user.status,
-    };
-
-    const { password, ...userWithoutPassword } = user;
-
-    const userWithImage: any = { ...userWithoutPassword };
-    if (user.profilePicture) {
-      userWithImage.profilePictureBase64 = `data:image/jpeg;base64,${user.profilePicture.toString('base64')}`;
-    } else {
-      userWithImage.profilePictureBase64 = null;
-    }
-
-    return {
-      user: userWithImage,
-      accessToken: this.jwtService.sign(payload),
-    };
+    await this.userRepository.update(id, { profilePicture: jpegBuffer });
+    return this.findOne(id);
   }
 }

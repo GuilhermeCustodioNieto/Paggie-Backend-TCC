@@ -30,7 +30,7 @@ describe('Buscas textuais sem diferenciar maiúsculas/minúsculas', () => {
   });
 
   it('GET /users/filter/name encontra pelo nome', async () => {
-    const session = await t.auth.as('COMMON');
+    const session = await t.auth.as('ADMIN');
     await t.factories.user({ name: 'Maria Souza' });
 
     const res = await t
@@ -45,7 +45,7 @@ describe('Buscas textuais sem diferenciar maiúsculas/minúsculas', () => {
   });
 
   it('GET /users/filter/email encontra pelo e-mail', async () => {
-    const session = await t.auth.as('COMMON');
+    const session = await t.auth.as('ADMIN');
     await t.factories.user({ email: 'Contato.Loja@paggie.test' });
 
     const res = await t

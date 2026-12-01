@@ -9,6 +9,7 @@ import {
 import { EmailService } from './email.service';
 import { ForgotPassword } from './dto/forgot-password.dto';
 import { ValidateMail } from './dto/validate-mail.dto';
+import { ConfirmMailDto } from './dto/confirm-mail.dto';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { HttpExceptionFilter } from 'src/config/exceptions-filters/http-exception.filter';
 import { Public } from 'src/config/security/public.decorator';
@@ -28,7 +29,7 @@ export class EmailController {
   })
   @ApiResponse({
     status: 200,
-    description: 'E-mail de redefinição de senha enviado com sucesso.',
+    description: 'Resposta genérica, exista ou não o e-mail.',
   })
   @ApiResponse({
     status: 400,
@@ -60,5 +61,15 @@ export class EmailController {
   async validateMail(@Body() validateMail: ValidateMail) {
     const { email } = validateMail;
     return this.emailService.sendValidationMail(email);
+  }
+
+  @Post('confirm-mail')
+  @Public()
+  @ApiOperation({ summary: 'Confirma o código de validação de e-mail' })
+  @ApiResponse({ status: 200, description: 'E-mail validado.' })
+  @ApiResponse({ status: 400, description: 'Código inválido ou expirado.' })
+  @HttpCode(HttpStatus.OK)
+  async confirmMail(@Body() dto: ConfirmMailDto) {
+    return this.emailService.confirmValidationCode(dto.email, dto.code);
   }
 }

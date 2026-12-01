@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, MaxLength } from 'class-validator';
 
 export class ValidateMail {
   @ApiProperty({
@@ -7,7 +7,7 @@ export class ValidateMail {
     example: 'examplo@email.com',
     maxLength: 255,
   })
-  @IsString()
+  @IsEmail()
   @IsNotEmpty()
   @MaxLength(255)
   email: string;

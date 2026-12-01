@@ -1,9 +1,15 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { MailerService } from '@nestjs-modules/mailer';
 import { ConfigService } from '@nestjs/config';
-import { UserService } from '../user/user.service';
-import { JwtService } from '@nestjs/jwt';
+import { AuthService } from '../auth/auth.service';
+import { EmailVerificationService } from './verification/email-verification.service';
+
+/** Resposta única do "esqueci a senha": não revela se o e-mail existe [S14]. */
+export const FORGOT_PASSWORD_RESPONSE = {
+  ok: true,
+  message: 'Se o e-mail estiver cadastrado, enviaremos um link de recuperação',
+} as const;
 
 @Injectable()
 export class EmailService {
@@ -11,8 +17,8 @@ export class EmailService {
   constructor(
     private readonly mailer: MailerService,
     private readonly config: ConfigService,
-    private readonly userService: UserService,
-    private readonly jwtService: JwtService,
+    private readonly auth: AuthService,
+    private readonly verification: EmailVerificationService,
   ) {}
 
   async sendMail(
@@ -35,19 +41,11 @@ export class EmailService {
   }
 
   async sendForgotPassword(targetEmail: string) {
-    const user = await this.userService.findOneByEmail(targetEmail);
+    const reset = await this.auth.createResetToken(targetEmail);
+    if (!reset) return FORGOT_PASSWORD_RESPONSE;
 
-    if (!user) {
-      throw new NotFoundException('Usuario Não encontrado');
-    } else {
-      const payload = {
-        sub: user.id,
-        email: user.email,
-      };
-
-      const token = await this.jwtService.signAsync(payload, {
-        expiresIn: '15m',
-      });
+    {
+      const token = encodeURIComponent(reset.token);
 
       const htmlContent = `
           <!doctype html>
@@ -112,18 +110,25 @@ export class EmailService {
           </html>
               `;
 
-      await this.sendMail(
-        'Recuperação de Senha',
-        'Recupere sua senha na Paggie.',
-        targetEmail,
-        htmlContent,
-      );
-      return { ok: true, message: 'Email de recuperação enviado' };
+      try {
+        await this.sendMail(
+          'Recuperação de Senha',
+          'Recupere sua senha na Paggie.',
+          reset.user.email,
+          htmlContent,
+        );
+      } catch (error) {
+        this.logger.error(
+          'Falha ao enviar e-mail de recuperação',
+          (error as Error).stack,
+        );
+      }
+      return FORGOT_PASSWORD_RESPONSE;
     }
   }
 
   async sendValidationMail(targetEmail: string) {
-    const validationCode = Math.floor(100000 + Math.random() * 900000);
+    const validationCode = await this.verification.issue(targetEmail);
 
     const htmlContent = `
         <!doctype html>
@@ -189,10 +194,11 @@ export class EmailService {
       targetEmail,
       htmlContent,
     );
-    return {
-      ok: true,
-      message: 'Email de validação enviado',
-      code: validationCode,
-    };
+    // O código nunca volta na resposta [S13].
+    return { ok: true, message: 'Email de validação enviado' };
+  }
+
+  confirmValidationCode(email: string, code: string) {
+    return this.verification.confirm(email, code);
   }
 }

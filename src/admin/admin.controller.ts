@@ -7,7 +7,12 @@ import {
   Body,
   Param,
   UseFilters,
+  HttpCode,
+  HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
+import { CurrentUser } from 'src/config/security/current-user.decorator';
+import type { AuthUser } from 'src/config/security/auth-user';
 import { AdminService } from './admin.service';
 import { CreateAdminDto } from './dto/create-admin.dto';
 import { UpdateAdminDto } from './dto/update-admin.dto';
@@ -43,6 +48,7 @@ export class AdminController {
   @ApiBody({ type: LoginAdminDto })
   @ApiResponse({ status: 200, description: 'Login realizado com sucesso.' })
   @ApiResponse({ status: 401, description: 'Credenciais inválidas.' })
+  @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginAdminDto) {
     return this.adminService.logIn(dto.email, dto.password);
   }
@@ -58,29 +64,33 @@ export class AdminController {
     status: 200,
     description: 'E-mail de redefinição enviado com sucesso.',
   })
-  @ApiResponse({ status: 404, description: 'Administrador não encontrado.' })
+  @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() dto: ForgotPasswordAdminDto) {
     return this.adminService.forgotPassword(dto.email);
   }
 
   @Patch(':id/reset-password')
-  @Public()
+  @Roles('ADMIN')
   @ApiOperation({
-    summary: 'Redefinir senha',
-    description: 'Atualiza a senha de um administrador pelo ID.',
+    summary: 'Trocar a própria senha',
+    description: 'Exige a senha atual. Só o próprio administrador [S04].',
   })
   @ApiParam({ name: 'id', description: 'ID do administrador', type: String })
   @ApiBody({ type: UpdatePasswordDto })
   @ApiResponse({ status: 200, description: 'Senha redefinida com sucesso.' })
-  @ApiResponse({ status: 404, description: 'Administrador não encontrado.' })
-  async resetPassword(@Param('id') id: string, @Body() dto: UpdatePasswordDto) {
-    return this.adminService.updatePassword(id, dto);
+  @ApiResponse({ status: 401, description: 'Senha atual incorreta.' })
+  async resetPassword(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePasswordDto,
+  ) {
+    return this.adminService.updatePassword(user, id, dto);
   }
 
   @Post()
-  @Public()
+  @Roles('ADMIN')
   @ApiOperation({
-    summary: 'Criar administrador',
+    summary: 'Criar administrador (apenas ADMIN) [S03]',
     description: 'Cria um novo administrador no sistema.',
   })
   @ApiBody({ type: CreateAdminDto })

@@ -10,6 +10,8 @@ import { CartModule } from 'src/cart/cart.module';
 import { AccessLevel } from 'src/access-level/entities/access-level.entity';
 import { AccessLevelModule } from 'src/access-level/access-level.module';
 import { Seller } from 'src/seller/entities/seller.entity';
+import { AuthModule } from 'src/auth/auth.module';
+import { EmailVerificationModule } from 'src/email/verification/email-verification.module';
 
 @Module({
   imports: [
@@ -17,6 +19,8 @@ import { Seller } from 'src/seller/entities/seller.entity';
     forwardRef(() => AddressModule),
     forwardRef(() => CartModule),
     forwardRef(() => AccessLevelModule),
+    AuthModule,
+    EmailVerificationModule,
   ],
   providers: [UserService],
   exports: [UserService],

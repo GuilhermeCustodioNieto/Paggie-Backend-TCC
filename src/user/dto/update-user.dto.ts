@@ -1,12 +1,11 @@
 // update-user.dto.ts
-import { PartialType } from '@nestjs/mapped-types';
+import { OmitType, PartialType } from '@nestjs/mapped-types';
 import { CreateUserDto } from './create-user.dto';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
   IsOptional,
   MaxLength,
-  IsMobilePhone,
   ValidateNested,
   IsDate,
   MaxDate,
@@ -16,7 +15,10 @@ import {
 import { Type } from 'class-transformer';
 import { UpdateAddressDto } from './update-address.dto';
 
-export class UpdateUserDto extends PartialType(CreateUserDto) {
+/** Senha não é alterada aqui (ver `PATCH /users/:id/reset-password`). */
+export class UpdateUserDto extends PartialType(
+  OmitType(CreateUserDto, ['password'] as const),
+) {
   @ApiPropertyOptional({
     example: 'Guilherme Custódio',
     description: 'Nome completo do usuário',

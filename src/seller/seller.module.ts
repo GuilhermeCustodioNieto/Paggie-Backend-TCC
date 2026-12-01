@@ -1,3 +1,4 @@
+import { AuthModule } from 'src/auth/auth.module';
 import { Module } from '@nestjs/common';
 import { SellerService } from './seller.service';
 import { SellerController } from './seller.controller';
@@ -8,7 +9,11 @@ import { UserModule } from 'src/user/user.module';
 import { User } from 'src/user/entities/user.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Seller, User, Plan]), UserModule],
+  imports: [
+    TypeOrmModule.forFeature([Seller, User, Plan]),
+    UserModule,
+    AuthModule,
+  ],
   controllers: [SellerController],
   providers: [SellerService],
   exports: [SellerService, TypeOrmModule.forFeature([Seller, Plan])],

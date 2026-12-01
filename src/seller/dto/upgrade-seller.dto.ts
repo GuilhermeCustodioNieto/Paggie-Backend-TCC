@@ -1,32 +1,14 @@
-import {
-  IsAlphanumeric,
-  IsEmail,
-  IsNotEmpty,
-  IsOptional,
-} from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
+/** O usuário vem do token; o body só traz o documento [S05]. */
 export class UpgradeSellerDto {
   @ApiProperty({
-    description: 'Email do usuário que será atualizado para vendedor',
-    example: 'example@gmail.com',
-  })
-  @IsEmail()
-  @IsNotEmpty()
-  email: string;
-
-  @ApiProperty({
-    description: 'Senha do usuário para validação',
-    example: 'senhaDeExemplo',
-  })
-  @IsAlphanumeric()
-  @IsOptional()
-  password: string;
-
-  @ApiProperty({
-    description: 'Documento do vendedor',
+    description: 'Documento do vendedor (CPF ou CNPJ)',
     example: '000.000.000-00',
   })
+  @IsString()
   @IsNotEmpty()
+  @MaxLength(20)
   document: string;
 }

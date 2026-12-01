@@ -15,6 +15,7 @@ import { UpgradeSellerDto } from './dto/upgrade-seller.dto';
 import { cpf, cnpj } from 'cpf-cnpj-validator';
 import { plainToInstance } from 'class-transformer';
 import { User } from 'src/user/entities/user.entity';
+import { AuthService } from 'src/auth/auth.service';
 
 @Injectable()
 export class SellerService {
@@ -25,6 +26,7 @@ export class SellerService {
     @InjectRepository(User) private readonly userRepository: Repository<User>,
     @InjectRepository(Plan)
     private readonly planRepository: Repository<Plan>,
+    private readonly auth: AuthService,
   ) {}
 
   async updatePlan(sellerId: string, planId: string): Promise<Seller> {
@@ -50,7 +52,7 @@ export class SellerService {
   async create(createSellerDto: CreateSellerDto): Promise<Seller> {
     const { userId, document } = createSellerDto;
 
-    const user = await this.userService.findOne(userId);
+    const user = await this.userRepository.findOne({ where: { id: userId } });
 
     if (!user) {
       throw new NotFoundException(`Usuário com ID ${userId} não encontrado`);
@@ -139,25 +141,12 @@ export class SellerService {
     }
   }
 
-  async newRegister(dto: UpgradeSellerDto) {
-    const user = await this.userRepository.findOne({
-      where: { email: dto.email },
-    });
+  async newRegister(userId: string, dto: UpgradeSellerDto) {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) {
-      throw new NotFoundException(
-        `Usuário com email ${dto.email} não encontrado`,
-      );
+      throw new NotFoundException('Usuário não encontrado');
     }
 
-    if (dto.password) {
-      const isPasswordValid = await this.userService.validateUser(
-        user,
-        dto.password,
-      );
-      if (!isPasswordValid) {
-        throw new BadRequestException('Senha inválida');
-      }
-    }
     const existingSeller = await this.sellerRepository.findOne({
       where: { user: { id: user.id } },
     });
@@ -170,16 +159,24 @@ export class SellerService {
       throw new BadRequestException('Documento inválido');
     }
 
+    const existingDocument = await this.sellerRepository.findOne({
+      where: { document: sanitized },
+    });
+    if (existingDocument) {
+      throw new BadRequestException('Documento já está em uso.');
+    }
+
     const seller = this.sellerRepository.create({
       user,
-      document: dto.document,
+      document: sanitized,
     });
 
     await this.sellerRepository.save(seller);
 
     await this.userService.setAccessLevel(user.id, 'SELLER');
 
-    const tokenResponse = await this.userService.generateNewToken(user.id);
+    // Tokens novos já com o papel SELLER (substitui login-without-password) [S06].
+    const tokenResponse = await this.auth.issueFor(user.id);
 
     return {
       message: 'Upgrade concluído com sucesso',
