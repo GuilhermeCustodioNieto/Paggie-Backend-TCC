@@ -1,6 +1,14 @@
-import { ArgumentsHost, NotFoundException } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  BadRequestException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
-import { HttpExceptionFilter } from './http-exception.filter';
+import {
+  HttpExceptionFilter,
+  INTERNAL_ERROR_MESSAGE,
+} from './http-exception.filter';
 
 function run(exception: unknown) {
   const json = jest.fn();
@@ -8,7 +16,7 @@ function run(exception: unknown) {
   const host = {
     switchToHttp: () => ({
       getResponse: () => ({ status }),
-      getRequest: () => ({ url: '/api/teste' }),
+      getRequest: () => ({ url: '/api/teste', method: 'GET' }),
     }),
   } as unknown as ArgumentsHost;
 
@@ -36,5 +44,44 @@ describe('HttpExceptionFilter', () => {
 
     expect(code).toBe(409);
     expect(body.message).toBe('Registro duplicado');
+  });
+});
+
+describe('HttpExceptionFilter — erros internos (S17)', () => {
+  let logError: jest.SpyInstance;
+  beforeEach(() => {
+    logError = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('não devolve a mensagem de erro do banco nem de Error genérico', () => {
+    const sqlError = new QueryFailedError(
+      'SELECT * FROM tb_users',
+      [],
+      new Error('relation "tb_users" does not exist'),
+    );
+    for (const error of [sqlError, new Error('segredo interno'), 'texto']) {
+      const { code, body } = run(error);
+      expect(code).toBe(500);
+      expect(body.message).toBe(INTERNAL_ERROR_MESSAGE);
+    }
+    expect(logError).toHaveBeenCalledTimes(3);
+  });
+
+  it('UUID inválido no banco (22P02) vira 400', () => {
+    const error = new QueryFailedError('SELECT', [], {
+      code: '22P02',
+    } as unknown as Error);
+    expect(run(error)).toMatchObject({
+      code: 400,
+      body: { message: 'Identificador inválido' },
+    });
+  });
+
+  it('junta mensagens de validação', () => {
+    const { body } = run(new BadRequestException(['a inválido', 'b inválido']));
+    expect(body.message).toBe('a inválido, b inválido');
   });
 });

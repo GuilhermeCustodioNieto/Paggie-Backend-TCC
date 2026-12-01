@@ -73,6 +73,16 @@ export class EnvironmentVariables {
   @MinLength(8)
   ADMIN_PASSWORD?: string;
 
+  /** Origens do front liberadas no CORS, separadas por vírgula [S16]. */
+  @IsOptional()
+  @IsString()
+  CORS_ORIGINS?: string;
+
+  /** `false` desliga o rate limit (só para testes). */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  THROTTLE_ENABLED?: string;
+
   // E-mail
   @IsString()
   @IsNotEmpty()

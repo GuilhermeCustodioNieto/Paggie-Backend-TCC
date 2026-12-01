@@ -1,3 +1,4 @@
+import { SensitiveRateLimit } from 'src/config/security/rate-limit';
 import {
   Controller,
   Post,
@@ -20,6 +21,7 @@ export class EmailController {
   constructor(private readonly emailService: EmailService) {}
 
   @Post('forgot-password')
+  @SensitiveRateLimit()
   @Public()
   @UseFilters(new HttpExceptionFilter())
   @ApiOperation({
@@ -42,6 +44,7 @@ export class EmailController {
   }
 
   @Post('validate-mail')
+  @SensitiveRateLimit()
   @Public()
   @UseFilters(new HttpExceptionFilter())
   @ApiOperation({
@@ -64,6 +67,7 @@ export class EmailController {
   }
 
   @Post('confirm-mail')
+  @SensitiveRateLimit()
   @Public()
   @ApiOperation({ summary: 'Confirma o código de validação de e-mail' })
   @ApiResponse({ status: 200, description: 'E-mail validado.' })

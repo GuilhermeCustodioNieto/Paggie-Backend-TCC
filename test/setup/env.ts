@@ -13,6 +13,7 @@ export const testEnv: Record<string, string> = {
   DB_SSL: 'false',
   REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://localhost:16379',
   JWT_SECRET: 'test-jwt-secret-com-pelo-menos-32-caracteres',
+  THROTTLE_ENABLED: 'false',
   SMTP_HOST: 'smtp.test.invalid',
   SMTP_PORT: '587',
   SMTP_USER: 'no-reply@paggie.test',

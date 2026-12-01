@@ -19,6 +19,11 @@ import { StatusGuard } from './config/security/StatusGuard';
 import { RolesGuard } from './config/security/RolesGuard';
 import { SecurityModule } from './config/security/security.module';
 import { AuthModule } from './auth/auth.module';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import {
+  DEFAULT_RATE_LIMIT,
+  isRateLimitDisabled,
+} from './config/security/rate-limit';
 import { FreightModule } from './freight/freight.module';
 import { CartModule } from './cart/cart.module';
 import { CartItemsModule } from './cart-items/cart-items.module';
@@ -44,6 +49,10 @@ import { configModuleOptions } from './config/env.validation';
       useFactory: (config: ConfigService) => ({
         secret: config.getOrThrow('JWT_SECRET'),
       }),
+    }),
+    ThrottlerModule.forRoot({
+      throttlers: [DEFAULT_RATE_LIMIT],
+      skipIf: isRateLimitDisabled,
     }),
     SecurityModule,
     AuthModule,
@@ -73,8 +82,9 @@ import { configModuleOptions } from './config/env.validation';
     ProductReviewsModule,
   ],
   providers: [
+    // Ordem importa: rate limit → Jwt (popula request.user) → Status → Roles [B02]
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
-    // Ordem importa: Jwt (popula request.user) → Status → Roles [B02]
     { provide: APP_GUARD, useClass: StatusGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

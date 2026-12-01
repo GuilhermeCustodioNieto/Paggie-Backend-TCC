@@ -4,20 +4,37 @@ import {
   ArgumentsHost,
   HttpException,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { Response, Request } from 'express';
 
-// cria uma anotação @UseFilters(new HttpExceptionFilter()) para que o sistema lance os erros certos caso alguma coisa dê errado no sistema
+export const INTERNAL_ERROR_MESSAGE = 'Erro interno do servidor';
 
+/** Erros do PostgreSQL que viram resposta de cliente (sem detalhes do banco). */
+const DATABASE_ERRORS: Record<string, { status: number; message: string }> = {
+  '23505': { status: HttpStatus.CONFLICT, message: 'Registro duplicado' },
+  '22P02': {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Identificador inválido',
+  },
+};
+
+/**
+ * Formato único de erro da API. Erros que não são `HttpException` nunca
+ * expõem a mensagem original (SQL, stack, nomes de tabela): o cliente recebe
+ * uma mensagem genérica e o detalhe vai só para o log do servidor [S17].
+ */
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(HttpExceptionFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message = 'Internal server error';
+    let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
+    let message: string = INTERNAL_ERROR_MESSAGE;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -25,18 +42,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (typeof res === 'string') {
         message = res;
       } else if (typeof res === 'object' && res !== null && 'message' in res) {
-        const m = (res as any).message;
-        message = Array.isArray(m) ? m.join(', ') : m;
+        const m = (res as { message: unknown }).message;
+        message = Array.isArray(m) ? m.join(', ') : String(m);
       }
-    } else if (exception && typeof exception === 'object') {
-      const errObj = exception as Record<string, any>;
-
-      // 23505 = unique_violation no PostgreSQL
-      if (errObj.code === '23505') {
-        status = HttpStatus.CONFLICT;
-        message = 'Registro duplicado';
-      } else if (errObj.message) {
-        message = errObj.message;
+    } else {
+      const code =
+        exception && typeof exception === 'object'
+          ? (exception as { code?: unknown }).code
+          : undefined;
+      const known =
+        typeof code === 'string' ? DATABASE_ERRORS[code] : undefined;
+      if (known) {
+        ({ status, message } = known);
+      } else {
+        this.logger.error(
+          `${request.method} ${request.url}`,
+          exception instanceof Error ? exception.stack : String(exception),
+        );
       }
     }
 

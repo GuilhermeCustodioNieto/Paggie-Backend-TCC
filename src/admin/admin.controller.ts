@@ -1,3 +1,4 @@
+import { SensitiveRateLimit } from 'src/config/security/rate-limit';
 import {
   Controller,
   Get,
@@ -39,6 +40,7 @@ export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   @Post('login')
+  @SensitiveRateLimit()
   @Public()
   @ApiOperation({
     summary: 'Login de administrador',
@@ -54,6 +56,7 @@ export class AdminController {
   }
 
   @Post('forgot-password')
+  @SensitiveRateLimit()
   @Public()
   @ApiOperation({
     summary: 'Esqueci minha senha',

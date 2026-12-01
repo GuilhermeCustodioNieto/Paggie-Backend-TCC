@@ -1,4 +1,12 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  ClassSerializerInterceptor,
+  INestApplication,
+  ValidationPipe,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import helmet from 'helmet';
+import { buildCorsOptions } from './cors';
 import { HttpExceptionFilter } from './exceptions-filters/http-exception.filter';
 
 export const API_PREFIX = 'api';
@@ -20,12 +28,16 @@ export function configureApp(app: INestApplication): INestApplication {
 
   app.useGlobalFilters(new HttpExceptionFilter());
 
+  // Aplica @Exclude() das entidades (ex.: password) em toda resposta [S09].
+  app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
+
+  app.use(helmet());
+
   app.setGlobalPrefix(API_PREFIX);
 
-  app.enableCors({
-    origin: '*', // TODO(E0.4): lista de origens via env [S16]
-    credentials: true,
-  });
+  app.enableCors(
+    buildCorsOptions(app.get(ConfigService).get<string>('CORS_ORIGINS')),
+  );
 
   return app;
 }

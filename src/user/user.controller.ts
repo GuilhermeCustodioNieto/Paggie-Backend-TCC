@@ -1,3 +1,4 @@
+import { SensitiveRateLimit } from 'src/config/security/rate-limit';
 import {
   Controller,
   Get,
@@ -58,6 +59,7 @@ export class UserController {
   ) {}
 
   @Post('signup')
+  @SensitiveRateLimit()
   @Public()
   @ApiOperation({ summary: 'Cadastra um novo usuário (e-mail já validado)' })
   @ApiResponse({ status: 201, description: 'Usuário cadastrado com sucesso.' })
@@ -70,6 +72,7 @@ export class UserController {
   }
 
   @Get('email-available')
+  @SensitiveRateLimit()
   @Public()
   @ApiOperation({ summary: 'Informa se o e-mail ainda pode ser cadastrado' })
   @ApiQuery({ name: 'email', required: true })
@@ -78,6 +81,7 @@ export class UserController {
   }
 
   @Post('login')
+  @SensitiveRateLimit()
   @Public()
   @ApiOperation({ summary: 'Login de usuário' })
   @ApiResponse({ status: 200, description: 'Login realizado com sucesso.' })

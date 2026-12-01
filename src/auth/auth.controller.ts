@@ -1,3 +1,4 @@
+import { SensitiveRateLimit } from 'src/config/security/rate-limit';
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Public } from 'src/config/security/public.decorator';
@@ -11,6 +12,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('refresh')
+  @SensitiveRateLimit()
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Troca o refresh token por tokens novos' })
@@ -20,6 +22,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @SensitiveRateLimit()
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Redefine a senha com o token enviado por e-mail' })
