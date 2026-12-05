@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ProductsService } from '../products/products.service';
-import { CalculateFreightDto, CalculateFreightResponse, FreightItemDimension } from './dto/calculate-freight.dto';
+import {
+  CalculateFreightDto,
+  CalculateFreightResponse,
+  FreightItemDimension,
+} from './dto/calculate-freight.dto';
 
 @Injectable()
 export class FreightService {
@@ -30,14 +34,30 @@ export class FreightService {
       peso: (p as any).peso ?? null,
     }));
 
-    const totalWeightKg = products.reduce((acc, p: any) => acc + (Number(p.peso) || 0), 0);
-    const areaSum = products.reduce((acc, p: any) => acc + ((Number(p.altura) || 0) * (Number(p.largura) || 0)), 0);
+    const totalWeightKg = products.reduce(
+      (acc, p: any) => acc + (Number(p.peso) || 0),
+      0,
+    );
+    const areaSum = products.reduce(
+      (acc, p: any) => acc + (Number(p.altura) || 0) * (Number(p.largura) || 0),
+      0,
+    );
 
     // Cálculo simples: taxa base + peso + fator de dimensão
-    const price = Number((this.baseFee + totalWeightKg * this.pricePerKg + areaSum * this.dimensionFactor / 10000).toFixed(2));
+    const price = Number(
+      (
+        this.baseFee +
+        totalWeightKg * this.pricePerKg +
+        (areaSum * this.dimensionFactor) / 10000
+      ).toFixed(2),
+    );
 
     // Estimativa simples por CEP (mock): capitais (começando por 0-2) 3 dias, outros 5-8
-    const estimatedDeliveryDays = /^[0-2]/.test(cep) ? 3 : /^[3-6]/.test(cep) ? 5 : 8;
+    const estimatedDeliveryDays = /^[0-2]/.test(cep)
+      ? 3
+      : /^[3-6]/.test(cep)
+        ? 5
+        : 8;
 
     return {
       cep,

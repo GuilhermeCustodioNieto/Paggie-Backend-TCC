@@ -20,6 +20,11 @@ export interface TestApp {
   /** Cliente HTTP já com o prefixo `/api`: `api().get('/users')`. */
   api: () => ApiClient;
   reset: () => Promise<void>;
+  /** SQL parametrizado ($1, $2…) com linhas tipadas, para asserções no banco. */
+  sql: <T = Record<string, unknown>>(
+    text: string,
+    params?: unknown[],
+  ) => Promise<T[]>;
   close: () => Promise<void>;
 }
 
@@ -72,6 +77,8 @@ export async function createTestApp(): Promise<TestApp> {
       mailer.clear();
       await resetDatabase(dataSource);
     },
+    sql: <T>(text: string, params: unknown[] = []) =>
+      dataSource.query<T[]>(text, params),
     close: () => app.close(),
   };
 }

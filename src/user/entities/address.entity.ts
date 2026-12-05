@@ -2,8 +2,8 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   Column,
+  Index,
   ManyToOne,
-  OneToOne,
   OneToMany,
 } from 'typeorm';
 import { User } from './user.entity';
@@ -36,21 +36,16 @@ export class Address {
   @Column()
   zipCode: string;
 
+  @Index()
   @ManyToOne(() => User, (user) => user.addresses, {
     onDelete: 'CASCADE',
     nullable: true,
   })
   user: User;
 
-  @OneToMany(() => Business, (business) => business.address, {
-    nullable: true,
-    onDelete: 'CASCADE',
-  })
+  @OneToMany(() => Business, (business) => business.address)
   businesses: Business[];
 
-  @OneToOne(() => Order, (order) => order.address, {
-    nullable: true,
-    onDelete: 'CASCADE',
-  })
-  order: Order;
+  @OneToMany(() => Order, (order) => order.address)
+  order: Order[];
 }

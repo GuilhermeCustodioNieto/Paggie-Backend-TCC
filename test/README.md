@@ -58,6 +58,8 @@ describe('Produtos', () => {
 - `t.auth.as('COMMON' | 'SELLER' | 'ADMIN')` cria o usuário e faz **login pelo endpoint real**; use `.set(session.header)`.
 - `t.factories` cria `user`, `admin`, `seller`, `address`, `business`, `site` (com página `home`), `page`, `product`, `order`
   direto no banco, criando as dependências que faltarem.
+- `t.sql<T>(texto, params)` roda SQL parametrizado para asserções direto no banco.
+- O schema vem das **migrations** (aplicadas pela API ao subir), não de `synchronize`; os seeds de referência também rodam no boot.
 - `t.mailer` guarda os e-mails enviados (`t.mailer.lastTo(email)`). Nenhum e-mail sai da máquina.
 
 ## Cobertura
@@ -67,5 +69,4 @@ As metas finais (≥ 80% em auth, orders, components e site; ≥ 60% global) est
 
 ## Pendências conhecidas
 
-- Schema do banco de teste criado por `synchronize` ao subir a API → trocar por migrations no **E1.1**.
 - Mock do Mercado Pago → junto com o **E1.2** (o `PaymentsModule` ainda não está no `AppModule`).

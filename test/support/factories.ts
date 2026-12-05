@@ -22,6 +22,7 @@ import { Site } from '../../src/site/entities/site.entity';
 import { Address } from '../../src/user/entities/address.entity';
 import { Status } from '../../src/user/entities/status';
 import { User } from '../../src/user/entities/user.entity';
+import { DEFAULT_PLAN_NAME } from '../../src/database/seed-data';
 
 const scrypt = promisify(_scrypt);
 
@@ -68,7 +69,9 @@ export class Factories {
   }
 
   defaultPlan(): Promise<Plan> {
-    return this.repo(Plan).findOneOrFail({ where: { name: 'Plano Gratuito' } });
+    return this.repo(Plan).findOneOrFail({
+      where: { name: DEFAULT_PLAN_NAME },
+    });
   }
 
   async user(

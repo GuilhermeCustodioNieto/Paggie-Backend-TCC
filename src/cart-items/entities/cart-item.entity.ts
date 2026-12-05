@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -26,6 +27,7 @@ export class CartItem {
   @Column(decimalColumn({ name: 'unit_price' }))
   unitPrice: number;
 
+  @Index()
   @ManyToOne(() => Cart, (cart) => cart.items, {
     onDelete: 'CASCADE',
     nullable: false,
@@ -33,7 +35,11 @@ export class CartItem {
   @JoinColumn({ name: 'cart_id' })
   cart: Cart;
 
-  @ManyToOne(() => Product, { eager: true, nullable: false })
+  @ManyToOne(() => Product, {
+    eager: true,
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'product_id' })
   product: Product;
 

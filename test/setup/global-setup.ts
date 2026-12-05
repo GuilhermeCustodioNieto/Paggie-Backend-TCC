@@ -3,8 +3,8 @@ import { testEnv } from './env';
 
 /**
  * Roda uma vez antes de todas as suítes de integração: recria o banco de
- * teste do zero. O schema é criado pela própria API ao subir.
- * TODO(E1.1): trocar por `migration:run` quando houver migrations.
+ * teste do zero. O schema vem das migrations, aplicadas pela própria API ao
+ * subir (`migrationsRun` fora de produção) — o mesmo caminho do deploy.
  */
 export default async function globalSetup(): Promise<void> {
   const url = new URL(testEnv.DATABASE_URL);

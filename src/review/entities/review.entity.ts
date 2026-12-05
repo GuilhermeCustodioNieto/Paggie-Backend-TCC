@@ -2,21 +2,32 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { User } from '../../user/entities/user.entity';
 import { Product } from '../../products/entities/product.entity';
 
-@Entity('tb_product_reviews')
+/**
+ * Avaliação de produto feita por quem comprou. Tabela própria: antes dividia
+ * `tb_product_reviews` com `ProductReview`, o que corrompia o schema.
+ */
+@Entity('tb_reviews')
 export class Review {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => User, { eager: true, nullable: false })
+  @Index()
+  @ManyToOne(() => User, { eager: true, nullable: false, onDelete: 'CASCADE' })
   user: User;
 
-  @ManyToOne(() => Product, { eager: true, nullable: false })
+  @Index()
+  @ManyToOne(() => Product, {
+    eager: true,
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
   product: Product;
 
   @Column({ type: 'int' })

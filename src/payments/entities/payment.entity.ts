@@ -1,25 +1,79 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from "typeorm";
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { decimalColumn } from 'src/config/database/decimal.transformer';
+import { Order } from 'src/orders/entities/order.entity';
 
-@Entity("payments")
+export enum PaymentProvider {
+  MERCADO_PAGO = 'MERCADO_PAGO',
+}
+
+/** Status normalizado do pagamento (o do provedor fica em `providerStatus`). */
+export enum PaymentStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED',
+  REFUNDED = 'REFUNDED',
+}
+
+/** Uma tentativa de pagamento de um pedido (Checkout Pro). */
+@Entity('tb_payments')
 export class Payment {
-  @PrimaryGeneratedColumn()
-  id;
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
 
-  @Column({ type: "varchar", length: 255 })
-  preferenceId;
+  @Index()
+  @ManyToOne(() => Order, { nullable: false, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'order_id' })
+  order: Order;
 
-  @Column({ type: "varchar", length: 50, default: "pending" })
-  status;
+  @Column({
+    type: 'varchar',
+    length: 30,
+    default: PaymentProvider.MERCADO_PAGO,
+  })
+  provider: PaymentProvider;
 
-  @Column({ type: "varchar", length: 255 })
-  email;
+  /** Id da preferência do Checkout Pro. */
+  @Index()
+  @Column({ type: 'varchar', length: 255, name: 'preference_id' })
+  preferenceId: string;
 
-  @Column({ type: "text" })
-  items;
+  /** Id do pagamento no provedor (chega pelo webhook). */
+  @Index({ unique: true, where: '"provider_payment_id" IS NOT NULL' })
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'provider_payment_id',
+    nullable: true,
+  })
+  providerPaymentId: string | null;
 
-  @Column({ type: "decimal", precision: 10, scale: 2 })
-  total;
+  @Column({ type: 'varchar', length: 20, default: PaymentStatus.PENDING })
+  status: PaymentStatus;
 
-  @CreateDateColumn()
-  createdAt;
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'provider_status',
+    nullable: true,
+  })
+  providerStatus: string | null;
+
+  @Column(decimalColumn())
+  amount: number;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
 }

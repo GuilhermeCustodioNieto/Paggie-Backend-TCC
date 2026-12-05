@@ -1,10 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsInt,
-  IsPositive,
-  IsOptional,
-  IsUUID,
-} from 'class-validator';
+import { IsInt, IsPositive, IsOptional, IsUUID } from 'class-validator';
 
 export class CreateCartItemDto {
   @ApiProperty({ description: 'ID do usuário dono do carrinho' })

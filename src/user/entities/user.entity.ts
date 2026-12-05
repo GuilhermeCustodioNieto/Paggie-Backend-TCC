@@ -63,10 +63,9 @@ export class User {
   accessLevel: AccessLevel;
 
   @OneToMany(() => Address, (address) => address.user, { cascade: true })
-  @JoinColumn()
   addresses: Address[];
 
-  @OneToMany(() => Order, (order) => order.user, { onDelete: 'CASCADE' })
+  @OneToMany(() => Order, (order) => order.user)
   orders: Order[];
 
   @OneToMany(() => Review, (review) => review.user)
@@ -79,7 +78,7 @@ export class User {
   cart: Cart;
 
   // Relação para o Seller. O Seller possui o FK (user_id), aqui é a relação inversa.
-  @OneToOne(() => Seller, (seller) => seller.user, { onDelete: 'CASCADE' })
+  @OneToOne(() => Seller, (seller) => seller.user)
   seller: Seller;
 
   @Column({ nullable: true })

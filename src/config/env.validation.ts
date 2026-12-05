@@ -45,6 +45,12 @@ export class EnvironmentVariables {
   @IsBoolean()
   DB_SSL: boolean = false;
 
+  /** Queries acima deste tempo (ms) são logadas como lentas. 0 desliga. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  DB_SLOW_QUERY_MS: number = 500;
+
   // Autenticação
   @IsString()
   @MinLength(32)

@@ -186,7 +186,7 @@ export class ComponentsService {
         if (component.data) continue;
 
         if (data) {
-          let entity = this.componentDataRepository.create({
+          const entity = this.componentDataRepository.create({
             id: data.id,
             type: data.type,
             component: { id: component.id },
@@ -223,7 +223,7 @@ export class ComponentsService {
     const rows = await this.createOrUpdateExplicitQuery(dto);
     const returned = Array.isArray(rows) ? rows[0] : rows;
 
-    let component = await this.componentRepository.findOne({
+    const component = await this.componentRepository.findOne({
       where: { id: returned.id },
       relations: ['data', 'data.products', 'data.products.images'],
     });

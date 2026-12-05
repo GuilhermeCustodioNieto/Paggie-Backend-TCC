@@ -20,7 +20,11 @@ export class FreightController {
   // Endpoint: POST /freight/calculate
   @Public()
   @Post('calculate')
-  @ApiOperation({ summary: 'Calcular frete para itens do carrinho', description: 'Recebe CEP e lista de produtos e retorna preço estimado, prazo e breakdown por item.' })
+  @ApiOperation({
+    summary: 'Calcular frete para itens do carrinho',
+    description:
+      'Recebe CEP e lista de produtos e retorna preço estimado, prazo e breakdown por item.',
+  })
   @ApiBody({
     description: 'Dados para cálculo de frete',
     type: CalculateFreightDto,
@@ -57,7 +61,10 @@ export class FreightController {
           items: {
             type: 'object',
             properties: {
-              id: { type: 'string', example: 'f2ecf1f3-4c87-4d93-a91f-86b3c4d9f8c1' },
+              id: {
+                type: 'string',
+                example: 'f2ecf1f3-4c87-4d93-a91f-86b3c4d9f8c1',
+              },
               altura: { type: 'number', example: 20 },
               largura: { type: 'number', example: 15 },
               peso: { type: 'number', example: 1.2 },
@@ -70,8 +77,12 @@ export class FreightController {
       },
     },
   })
-  @ApiBadRequestResponse({ description: 'Dados inválidos (ex.: CEP inválido ou corpo malformado)' })
-  @ApiNotFoundResponse({ description: 'Um ou mais produtos não foram encontrados' })
+  @ApiBadRequestResponse({
+    description: 'Dados inválidos (ex.: CEP inválido ou corpo malformado)',
+  })
+  @ApiNotFoundResponse({
+    description: 'Um ou mais produtos não foram encontrados',
+  })
   calculate(@Body() dto: CalculateFreightDto) {
     return this.freightService.calculate(dto);
   }

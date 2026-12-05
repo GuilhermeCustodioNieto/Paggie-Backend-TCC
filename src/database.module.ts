@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { buildTypeOrmOptions } from './config/typeorm.config';
+import { SeedService } from './database/seed.service';
 
 @Module({
   imports: [
@@ -11,5 +12,6 @@ import { buildTypeOrmOptions } from './config/typeorm.config';
       useFactory: buildTypeOrmOptions,
     }),
   ],
+  providers: [SeedService],
 })
 export class DatabaseModule {}

@@ -13,6 +13,11 @@ export const INTERNAL_ERROR_MESSAGE = 'Erro interno do servidor';
 /** Erros do PostgreSQL que viram resposta de cliente (sem detalhes do banco). */
 const DATABASE_ERRORS: Record<string, { status: number; message: string }> = {
   '23505': { status: HttpStatus.CONFLICT, message: 'Registro duplicado' },
+  // FK: apagar algo ainda referenciado (ex.: produto já vendido) ou apontar para inexistente.
+  '23503': {
+    status: HttpStatus.CONFLICT,
+    message: 'Registro vinculado a outros dados',
+  },
   '22P02': {
     status: HttpStatus.BAD_REQUEST,
     message: 'Identificador inválido',

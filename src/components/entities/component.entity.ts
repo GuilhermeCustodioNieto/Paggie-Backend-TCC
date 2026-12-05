@@ -1,13 +1,12 @@
 import {
   Column,
   Entity,
+  Index,
   ManyToOne,
-  OneToMany,
   OneToOne,
   PrimaryColumn,
   JoinColumn,
 } from 'typeorm';
-import { Exclude } from 'class-transformer';
 import { ComponentData } from 'src/component-data/entities/component-data.entity';
 import { Page } from 'src/pages/entities/page.entity';
 
@@ -16,6 +15,8 @@ export class Component {
   @PrimaryColumn({ type: 'uuid' })
   id: string;
 
+  /** Árvore do editor. Sem FK: o bulk save grava filhos e pais na mesma transação. */
+  @Index()
   @Column({ type: 'uuid', nullable: true })
   parentId: string | null;
 
@@ -34,20 +35,12 @@ export class Component {
   @Column({ nullable: false })
   height: string;
 
+  @Index()
   @Column({ type: 'uuid' })
   pageId: string;
 
   @Column({ type: 'simple-json', nullable: false })
   props?: Record<string, any>;
-
-  @ManyToOne(() => Component, (component) => component.childrenComponents, {
-    nullable: true,
-  })
-  @Exclude()
-  container: Component;
-
-  @OneToMany(() => Component, (component) => component.container)
-  childrenComponents: Component[];
 
   @ManyToOne(() => Page, (page) => page.components, {
     nullable: false,
@@ -56,9 +49,6 @@ export class Component {
   @JoinColumn({ name: 'pageId' })
   page: Page;
 
-  @OneToOne(() => ComponentData, (data) => data.component, {
-    cascade: true,
-    onDelete: 'CASCADE',
-  })
+  @OneToOne(() => ComponentData, (data) => data.component, { cascade: true })
   data: ComponentData;
 }

@@ -3,6 +3,7 @@ import { Address } from './../../user/entities/address.entity';
 import {
   Column,
   Entity,
+  Index,
   JoinColumn,
   JoinTable,
   ManyToMany,
@@ -36,6 +37,7 @@ export class Business {
   @Column({ nullable: true })
   description: string;
 
+  @Index()
   @ManyToOne(() => Seller, (seller) => seller.businesses, {
     onDelete: 'CASCADE',
     nullable: false,
@@ -99,6 +101,7 @@ export class Business {
   })
   targetGender: Gender[];
 
+  @Index()
   @Column({
     type: 'varchar',
     length: 20,
@@ -116,23 +119,15 @@ export class Business {
   })
   categories: Category[];
 
-  @OneToMany(() => Order, (order) => order.business, {
-    cascade: true,
-    onDelete: 'CASCADE',
-  })
+  @OneToMany(() => Order, (order) => order.business)
   orders: Order[];
 
-  @OneToMany(() => Cart, (cart) => cart.business, {
-    cascade: true,
-    onDelete: 'CASCADE',
-  })
+  @OneToMany(() => Cart, (cart) => cart.business)
   carts: Cart[];
 
-  @OneToMany(() => Product, (products) => products.business, {
-    onDelete: 'CASCADE',
-  })
+  @OneToMany(() => Product, (products) => products.business)
   products: Product[];
 
-  @OneToOne(() => Site, (site) => site.business, { onDelete: 'CASCADE' })
+  @OneToOne(() => Site, (site) => site.business)
   site: Site;
 }

@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { buildTypeOrmOptions } from './typeorm.config';
+import { MIGRATIONS } from '../migrations';
 
 const config = (values: Record<string, unknown>) =>
   ({
@@ -35,6 +36,38 @@ describe('buildTypeOrmOptions', () => {
     );
 
     expect(options).toMatchObject({ ssl: { rejectUnauthorized: true } });
+  });
+
+  it('schema só por migrations: synchronize desligado [B01]', () => {
+    const options = buildTypeOrmOptions(config({ DATABASE_URL: url }));
+
+    expect(options).toMatchObject({ synchronize: false });
+    expect(options.migrations).toEqual(MIGRATIONS);
+    expect(MIGRATIONS.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['development', true],
+    ['test', true],
+    ['production', false],
+  ])(
+    'em %s, migrationsRun=%s (produção roda no start do container)',
+    (env, run) => {
+      const options = buildTypeOrmOptions(
+        config({ DATABASE_URL: url, NODE_ENV: env }),
+      );
+
+      expect(options).toMatchObject({ migrationsRun: run });
+    },
+  );
+
+  it('loga queries lentas (padrão 500 ms, configurável)', () => {
+    expect(buildTypeOrmOptions(config({ DATABASE_URL: url }))).toMatchObject({
+      maxQueryExecutionTime: 500,
+    });
+    expect(
+      buildTypeOrmOptions(config({ DATABASE_URL: url, DB_SLOW_QUERY_MS: 50 })),
+    ).toMatchObject({ maxQueryExecutionTime: 50 });
   });
 
   it('falha se DATABASE_URL não estiver definida', () => {

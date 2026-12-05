@@ -7,6 +7,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
   JoinColumn,
+  Index,
   OneToMany,
 } from 'typeorm';
 import { User } from '../../user/entities/user.entity';
@@ -35,7 +36,8 @@ export class Order {
   id: string;
 
   // Sem eager: carregar o comprador só quando preciso, sem dados sensíveis [S09].
-  @ManyToOne(() => User, { nullable: false })
+  @Index()
+  @ManyToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user: User;
 
@@ -55,7 +57,10 @@ export class Order {
   })
   paymentMethod: PaymentMethod;
 
-  @ManyToOne(() => Address, (address) => address.order)
+  @ManyToOne(() => Address, (address) => address.order, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
   @JoinColumn()
   address: Address;
 
@@ -65,12 +70,10 @@ export class Order {
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
 
-  @OneToMany(() => OrderItem, (item) => item.order, {
-    cascade: true,
-    onDelete: 'CASCADE',
-  })
+  @OneToMany(() => OrderItem, (item) => item.order, { cascade: true })
   items: OrderItem[];
 
+  @Index()
   @ManyToOne(() => Business, (business) => business.orders, {
     nullable: false,
     onDelete: 'CASCADE',

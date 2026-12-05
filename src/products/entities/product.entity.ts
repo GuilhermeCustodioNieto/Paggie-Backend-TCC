@@ -3,13 +3,13 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   Column,
+  Index,
   ManyToOne,
   OneToMany,
 } from 'typeorm';
 import { Business } from 'src/business/entities/business.entity';
 import { ProductImage } from './product-images.entity';
 import { ProductReview } from 'src/product-reviews/entities/product-review.entity';
-import { Component } from 'src/components/entities/component.entity';
 
 @Entity('tb_products')
 export class Product {
@@ -25,11 +25,7 @@ export class Product {
   @Column({ type: 'varchar', length: 1000, nullable: true, name: 'descricao' })
   description: string;
 
-  @OneToMany(() => ProductImage, (image) => image.product, {
-    cascade: true,
-    nullable: true,
-    onDelete: 'CASCADE',
-  })
+  @OneToMany(() => ProductImage, (image) => image.product, { cascade: true })
   images: ProductImage[];
 
   @Column({ type: 'int', default: 0, name: 'quantidade' })
@@ -50,11 +46,12 @@ export class Product {
   @Column({ type: 'float', nullable: true, name: 'largura' })
   width: number;
 
-  @ManyToOne(() => Business, (business) => business.products)
-  business: Business;
-
-  @OneToMany(() => ProductReview, (reviews) => reviews.product, {
+  @Index()
+  @ManyToOne(() => Business, (business) => business.products, {
     onDelete: 'CASCADE',
   })
+  business: Business;
+
+  @OneToMany(() => ProductReview, (reviews) => reviews.product)
   reviews: ProductReview[];
 }

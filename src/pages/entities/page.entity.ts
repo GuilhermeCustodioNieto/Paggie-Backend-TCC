@@ -1,12 +1,19 @@
-import { Column, Entity, ManyToOne, OneToMany, PrimaryGeneratedColumn } from "typeorm";
-import { StatusPage } from "./StatusPage";
-import { TypePage } from "./TypePage";
-import { Component } from "src/components/entities/component.entity";
-import { Site } from "src/site/entities/site.entity";
+import {
+  Column,
+  Entity,
+  Index,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
+import { StatusPage } from './StatusPage';
+import { TypePage } from './TypePage';
+import { Component } from 'src/components/entities/component.entity';
+import { Site } from 'src/site/entities/site.entity';
 
-@Entity("tb_page")
+@Entity('tb_page')
 export class Page {
-  @PrimaryGeneratedColumn("uuid")
+  @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column()
@@ -14,12 +21,11 @@ export class Page {
 
   @OneToMany(() => Component, (component) => component.page, {
     cascade: true,
-    onDelete: "CASCADE",
   })
   components: Component[];
 
   @Column({
-    type: "varchar",
+    type: 'varchar',
     length: 20,
     default: StatusPage.SKETCH,
   })
@@ -29,13 +35,13 @@ export class Page {
   slug: string;
 
   @Column({
-    type: "varchar",
+    type: 'varchar',
     length: 20,
     default: TypePage.CUSTOMER_VIEW,
   })
   type: TypePage;
 
-  // ⭐ ADICIONADO – sem perder nada do que você já tinha
-  @ManyToOne(() => Site, (site) => site.pages, { onDelete: "CASCADE" })
+  @Index()
+  @ManyToOne(() => Site, (site) => site.pages, { onDelete: 'CASCADE' })
   site: Site;
 }

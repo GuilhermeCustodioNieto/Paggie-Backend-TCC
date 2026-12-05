@@ -6,6 +6,7 @@ import {
   ManyToOne,
   JoinColumn,
   OneToOne,
+  Index,
 } from 'typeorm';
 import { ApiProperty } from '@nestjs/swagger';
 import { Product } from '../../products/entities/product.entity';
@@ -19,7 +20,13 @@ export class OrderItem {
   id: string;
 
   @ApiProperty({ type: () => Product, description: 'Produto associado' })
-  @ManyToOne(() => Product, { nullable: false, eager: true })
+  // NO ACTION (checado no fim do comando): produto vendido não pode ser
+  // apagado sozinho, mas sai junto quando o negócio inteiro é apagado.
+  @ManyToOne(() => Product, {
+    nullable: false,
+    eager: true,
+    onDelete: 'NO ACTION',
+  })
   @JoinColumn({ name: 'product_id' })
   produto: Product;
 
@@ -30,7 +37,11 @@ export class OrderItem {
   @Column(decimalColumn())
   precoUnitario: number;
 
-  @ManyToOne(() => Order, (order) => order.items, { nullable: false })
+  @Index()
+  @ManyToOne(() => Order, (order) => order.items, {
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'order_id' })
   order: Order;
 

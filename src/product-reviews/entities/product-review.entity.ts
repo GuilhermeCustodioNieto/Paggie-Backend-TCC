@@ -3,6 +3,8 @@ import { Product } from 'src/products/entities/product.entity';
 import {
   Column,
   Entity,
+  Index,
+  JoinColumn,
   ManyToOne,
   OneToOne,
   PrimaryGeneratedColumn,
@@ -22,6 +24,7 @@ export class ProductReview {
   @Column()
   data: Date;
 
+  @Index()
   @ManyToOne(() => Product, (product) => product.reviews, {
     onDelete: 'CASCADE',
   })
@@ -30,5 +33,6 @@ export class ProductReview {
   @OneToOne(() => OrderItem, (orderItem) => orderItem.review, {
     onDelete: 'CASCADE',
   })
+  @JoinColumn()
   orderItem: OrderItem;
 }

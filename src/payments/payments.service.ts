@@ -44,14 +44,7 @@ export class PaymentsService {
       },
     });
 
-    await this.repo.save({
-      preferenceId: pref.id,
-      status: 'pending',
-      email,
-      items,
-      total: items.reduce((acc, i) => acc + i.price * i.quantity, 0),
-    });
-
+    // TODO(E1.2): pagamento passa a ser vinculado ao pedido (tb_payments).
     return {
       preference_id: pref.id,
       init_point: pref.init_point,

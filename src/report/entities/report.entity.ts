@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
@@ -13,10 +14,16 @@ export class Report {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => User, { eager: true, nullable: false })
+  @Index()
+  @ManyToOne(() => User, { eager: true, nullable: false, onDelete: 'CASCADE' })
   user: User;
 
-  @ManyToOne(() => Product, { eager: true, nullable: false })
+  @Index()
+  @ManyToOne(() => Product, {
+    eager: true,
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
   product: Product;
 
   @Column({ type: 'text' })

@@ -28,7 +28,7 @@ export class Site {
   @JoinColumn()
   business: Business;
 
-  @OneToOne(() => Page, { nullable: true })
+  @OneToOne(() => Page, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'index_page_id' })
   index: Page;
 

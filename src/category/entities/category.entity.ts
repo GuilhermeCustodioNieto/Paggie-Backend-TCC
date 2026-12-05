@@ -6,12 +6,11 @@ export class Category {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
+  @Column({ unique: true })
   name: string;
 
   @ManyToMany(() => Business, (business) => business.categories, {
     onDelete: 'CASCADE',
-    nullable: true,
   })
   businesses: Business[];
 }

@@ -1,10 +1,14 @@
 import { DataSource } from 'typeorm';
 
 /**
- * Tabelas de referência populadas no boot da API (onModuleInit) e
- * preservadas entre testes. TODO(E1.1): seeds idempotentes explícitos.
+ * Tabelas de referência populadas pelos seeds (src/database/seeds.ts) e
+ * preservadas entre testes. `migrations` guarda o histórico do schema.
  */
-const REFERENCE_TABLES = new Set(['tb_access_levels', 'tb_plans']);
+const REFERENCE_TABLES = new Set([
+  'tb_access_levels',
+  'tb_plans',
+  'migrations',
+]);
 
 /** Apaga todos os dados, exceto tabelas de referência. Use em `beforeEach`. */
 export async function resetDatabase(dataSource: DataSource): Promise<void> {

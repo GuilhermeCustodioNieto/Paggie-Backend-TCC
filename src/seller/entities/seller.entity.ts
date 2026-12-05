@@ -16,7 +16,7 @@ export class Seller {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @OneToOne(() => User, { cascade: true })
+  @OneToOne(() => User, { cascade: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user: User;
 
@@ -30,6 +30,7 @@ export class Seller {
   @ManyToOne(() => Plan, (plan) => plan.sellers, {
     nullable: true,
     eager: true,
+    onDelete: 'SET NULL',
   })
   @JoinColumn({ name: 'plan_id' })
   plan: Plan;
