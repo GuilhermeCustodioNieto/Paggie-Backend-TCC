@@ -2,14 +2,15 @@ services:
   backend:
     build: .
     container_name: backend_app
-    restart: always
+    restart: unless-stopped
     ports:
-      - '${APP_PORT}:4000' # TODO(E1.4): porta única via env [B17]
+      - '${APP_PORT:-3333}:${APP_PORT:-3333}'
     env_file:
       - .env
     environment:
-      # Dentro da rede do compose o banco é o serviço "postgres".
+      # Dentro da rede do compose o banco e o MinIO são serviços.
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      STORAGE_ENDPOINT: http://minio:9000
     depends_on:
       postgres:
         condition: service_healthy

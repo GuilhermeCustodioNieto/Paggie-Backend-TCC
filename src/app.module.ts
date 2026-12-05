@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { UserModule } from './user/user.module';
@@ -40,12 +40,15 @@ import { ProductReviewsModule } from './product-reviews/product-reviews.module';
 import { configModuleOptions } from './config/env.validation';
 import { PaymentsModule } from './payments/payments.module';
 import { StorageModule } from './storage/storage.module';
+import { HealthModule } from './health/health.module';
+import { RequestLoggerMiddleware } from './config/observability/request-logger.middleware';
 
 @Module({
   imports: [
     ConfigModule.forRoot(configModuleOptions),
     DatabaseModule,
     StorageModule,
+    HealthModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
@@ -93,4 +96,8 @@ import { StorageModule } from './storage/storage.module';
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestLoggerMiddleware).forRoutes('*path');
+  }
+}

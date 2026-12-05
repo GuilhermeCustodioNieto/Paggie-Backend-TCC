@@ -33,6 +33,33 @@ export class EnvironmentVariables {
   @Max(65535)
   APP_PORT: number = 3333;
 
+  /** Porta injetada pelo provedor (Render, Railway...); tem prioridade. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT?: number;
+
+  /**
+   * Saltos de proxy confiáveis (Render/Vercel = 1). Necessário para o rate
+   * limit ver o IP real do cliente.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(5)
+  TRUST_PROXY?: number;
+
+  /** Swagger em /api-docs (padrão: ligado fora de produção). */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  SWAGGER_ENABLED?: boolean;
+
   // Banco de dados (PostgreSQL)
   /** postgres://usuario:senha@host:porta/banco — formato padrão dos provedores. */
   @IsString()
