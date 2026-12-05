@@ -180,7 +180,7 @@ export class Factories {
     const site = await this.repo(Site).save(
       this.repo(Site).create({
         name: slug,
-        url: `http://localhost:3000/${slug}`,
+        slug,
         ...overrides,
         business,
       }),

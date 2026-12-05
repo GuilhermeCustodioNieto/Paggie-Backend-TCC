@@ -39,11 +39,13 @@ import { PaggieReviewsModule } from './paggie-reviews/paggie-reviews.module';
 import { ProductReviewsModule } from './product-reviews/product-reviews.module';
 import { configModuleOptions } from './config/env.validation';
 import { PaymentsModule } from './payments/payments.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot(configModuleOptions),
     DatabaseModule,
+    StorageModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],

@@ -1,5 +1,6 @@
 import { Page } from 'src/pages/entities/page.entity';
 import {
+  AfterLoad,
   Column,
   Entity,
   OneToMany,
@@ -8,6 +9,7 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { TypeSite } from './TypeSite';
+import { siteUrl } from '../site-url';
 import { Business } from 'src/business/entities/business.entity';
 
 @Entity('tb_site')
@@ -15,11 +17,16 @@ export class Site {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
-  url: string;
+  /** Endereço do site (caminho e subdomínio). Único; ver site/slug.ts. */
+  @Column({ type: 'varchar', length: 63, unique: true })
+  slug: string;
 
+  /** Nome de exibição (o do negócio, por padrão). */
   @Column()
   name: string;
+
+  /** URL pública calculada a partir do slug (não é gravada). */
+  url: string;
 
   @OneToOne(() => Business, (business) => business.site, {
     nullable: false,
@@ -41,4 +48,9 @@ export class Site {
     default: TypeSite.SKETCH,
   })
   type: TypeSite;
+
+  @AfterLoad()
+  protected exposeUrl(): void {
+    this.url = siteUrl(this.slug);
+  }
 }

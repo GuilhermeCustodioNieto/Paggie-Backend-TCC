@@ -1,5 +1,6 @@
 import { InitialSchema1796503098162 } from './1796503098162-InitialSchema';
 import { CheckoutAndPayments1796503970152 } from './1796503970152-CheckoutAndPayments';
+import { ImageStorageAndSiteSlug1796505177477 } from './1796505177477-ImageStorageAndSiteSlug';
 
 /**
  * Lista explícita (e ordenada) das migrations. Ao gerar uma nova, adicione-a
@@ -9,4 +10,5 @@ import { CheckoutAndPayments1796503970152 } from './1796503970152-CheckoutAndPay
 export const MIGRATIONS: Function[] = [
   InitialSchema1796503098162,
   CheckoutAndPayments1796503970152,
+  ImageStorageAndSiteSlug1796505177477,
 ];

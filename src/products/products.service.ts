@@ -1,13 +1,36 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { ILike, Repository } from 'typeorm';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { ListProductsDto } from './dto/list-products.dto';
 import { Product } from './entities/product.entity';
-import { Business } from 'src/business/entities/business.entity';
+import { Business } from '../business/entities/business.entity';
 import { ProductImage } from './entities/product-images.entity';
-import sharp from 'sharp';
-import type { Express } from 'express';
+import { ImageService } from '../storage/image.service';
+import { paginated, Paginated, skipOf } from '../common/pagination';
+
+/** Produto como a API devolve: imagens como URLs (capa primeiro), sem blobs [B12]. */
+export type ProductView = Omit<Product, 'images' | 'business'> & {
+  images: string[];
+  imageList: { id: string; url: string | null }[];
+  business: string | undefined;
+};
+
+export function toProductView(product: Product): ProductView {
+  const images = [...(product.images ?? [])].sort(
+    (a, b) => a.position - b.position,
+  );
+  return {
+    ...product,
+    business:
+      typeof product.business === 'string'
+        ? product.business
+        : product.business?.id,
+    images: images.map((i) => i.url).filter((u): u is string => Boolean(u)),
+    imageList: images.map((i) => ({ id: i.id, url: i.url })),
+  };
+}
 
 @Injectable()
 export class ProductsService {
@@ -20,132 +43,112 @@ export class ProductsService {
 
     @InjectRepository(ProductImage)
     private readonly imageRepository: Repository<ProductImage>,
+
+    private readonly images: ImageService,
   ) {}
 
   async create(
     createProductDto: CreateProductDto,
-    files: Express.Multer.File[],
-  ) {
+    files: Express.Multer.File[] = [],
+  ): Promise<ProductView> {
     const business = await this.businessRepository.findOne({
       where: { id: createProductDto.businessId },
+      select: { id: true },
     });
     if (!business) throw new NotFoundException('Negócio não encontrado');
 
-    const product = this.productRepository.create({
-      ...createProductDto,
-      business,
-    });
-
-    const productSaved = await this.productRepository.save(product);
-
-    if (files && files.length > 0) {
-      const images = await Promise.all(
-        files.map(async (file) => {
-          const buffer = await sharp(file.buffer)
-            .resize({ width: 800 })
-            .jpeg({ quality: 80 })
-            .toBuffer();
-
-          const image = this.imageRepository.create({
-            imageData: buffer,
-            product: productSaved,
-          });
-
-          return this.imageRepository.save(image);
-        }),
-      );
-
-      productSaved.images = images;
-    } else {
-      productSaved.images = [];
-    }
-
-    productSaved.business.logo = undefined;
-    productSaved.business.banner = undefined;
-
-    return {
-      ...productSaved,
-      images: productSaved.images.map((img) =>
-        img.imageData.toString('base64'),
-      ),
-    };
+    const product = await this.productRepository.save(
+      this.productRepository.create({ ...createProductDto, business }),
+    );
+    await this.storeImages(product, files, 0);
+    return this.findOne(product.id);
   }
 
-  async uploadImages(productId: string, files: Express.Multer.File[]) {
+  async uploadImages(productId: string, files: Express.Multer.File[] = []) {
     const product = await this.getEntityById(productId);
-
-    const processedImages = await Promise.all(
-      files.map(async (file) => {
-        const buffer = await sharp(file.buffer)
-          .resize({ width: 800 })
-          .jpeg({ quality: 80 })
-          .toBuffer();
-
-        const image = this.imageRepository.create({
-          imageData: buffer,
-          product,
-        });
-        return this.imageRepository.save(image);
-      }),
-    );
-
+    const next = product.images.length;
+    await this.storeImages(product, files, next);
+    const view = await this.findOne(productId);
     return {
       ok: true,
       message: 'Imagens enviadas com sucesso',
-      images: processedImages.map((img) => ({
-        id: img.id,
-        base64: img.imageData.toString('base64'),
-      })),
+      images: view.imageList,
     };
   }
 
-  async findAll() {
-    const products = await this.productRepository.find({
-      relations: ['images', 'reviews'],
-      loadRelationIds: { relations: ['business'] },
+  async removeImage(productId: string, imageId: string): Promise<void> {
+    const image = await this.imageRepository.findOne({
+      where: { id: imageId, product: { id: productId } },
     });
-
-    return products.map((p) => ({
-      ...p,
-      images: p.images?.map((i) => i.imageData?.toString('base64')) ?? [],
-    }));
+    if (!image) throw new NotFoundException('Imagem não encontrada');
+    await this.imageRepository.delete(image.id);
+    await this.images.remove(image.imageKey);
   }
 
-  async findOne(id: string) {
+  private async storeImages(
+    product: Product,
+    files: Express.Multer.File[],
+    firstPosition: number,
+  ): Promise<void> {
+    for (const [index, file] of files.entries()) {
+      const imageKey = await this.images.upload('product', file.buffer);
+      await this.imageRepository.save(
+        this.imageRepository.create({
+          imageKey,
+          position: firstPosition + index,
+          product,
+        }),
+      );
+    }
+  }
+
+  async findAll(query: ListProductsDto): Promise<Paginated<ProductView>> {
+    const [products, total] = await this.productRepository.findAndCount({
+      where: {
+        ...(query.businessId ? { business: { id: query.businessId } } : {}),
+        ...(query.search ? { name: ILike(`%${query.search}%`) } : {}),
+      },
+      relations: { images: true },
+      loadRelationIds: { relations: ['business'] },
+      order: { name: 'ASC' },
+      skip: skipOf(query),
+      take: query.limit,
+    });
+    return paginated(products.map(toProductView), total, query);
+  }
+
+  async findOne(id: string): Promise<ProductView> {
     const product = await this.productRepository.findOne({
       where: { id },
       relations: ['images', 'reviews'],
       loadRelationIds: { relations: ['business'] },
     });
     if (!product) throw new NotFoundException('Produto não encontrado');
-    return {
-      ...product,
-      images: product.images?.map((i) => i.imageData?.toString('base64')) ?? [],
-    };
+    return toProductView(product);
   }
 
-  async findOneByName(name: string) {
+  async findOneByName(name: string): Promise<ProductView> {
     const product = await this.productRepository.findOne({
       where: { name },
       relations: ['images', 'reviews'],
       loadRelationIds: { relations: ['business'] },
     });
     if (!product) throw new NotFoundException('Produto não encontrado');
-    return {
-      ...product,
-      images: product.images?.map((i) => i.imageData?.toString('base64')) ?? [],
-    };
+    return toProductView(product);
   }
 
   async update(id: string, updateProductDto: UpdateProductDto) {
     const product = await this.getEntityById(id);
     Object.assign(product, updateProductDto);
-    return this.productRepository.save(product);
+    await this.productRepository.save(product);
+    return this.findOne(id);
   }
 
   async remove(id: string) {
     const product = await this.getEntityById(id);
+    const keys = product.images.map((i) => i.imageKey);
     await this.productRepository.remove(product);
+    for (const key of keys) await this.images.remove(key);
     return { deleted: true };
   }
 

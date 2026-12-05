@@ -1,14 +1,66 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { EntityManager, Not, Repository } from 'typeorm';
 import { CreateSiteDto } from './dto/create-site.dto';
 import { UpdateSiteDto } from './dto/update-site.dto';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { Site } from './entities/site.entity';
-import { Business } from 'src/business/entities/business.entity';
-import { Page } from 'src/pages/entities/page.entity';
-import { ConfigService } from '@nestjs/config';
-import { StatusPage } from 'src/pages/entities/StatusPage';
-import { TypePage } from 'src/pages/entities/TypePage';
+import { TypeSite } from './entities/TypeSite';
+import { Business } from '../business/entities/business.entity';
+import { Page } from '../pages/entities/page.entity';
+import { StatusPage } from '../pages/entities/StatusPage';
+import { TypePage } from '../pages/entities/TypePage';
+import { Component } from '../components/entities/component.entity';
+import { COMPONENT_RELATIONS } from '../components/components.service';
+import { Status } from '../user/entities/status';
+import {
+  paginated,
+  Paginated,
+  PaginationQueryDto,
+  skipOf,
+} from '../common/pagination';
+import { configureSiteUrls, siteUrl } from './site-url';
+import { slugProblem, uniqueSlug } from './slug';
+
+/** Página pronta para o render público (SSR) [F01]. */
+export interface PublicPage {
+  site: {
+    id: string;
+    slug: string;
+    name: string;
+    url: string;
+    business: {
+      id: string;
+      name: string;
+      description: string | null;
+      logoUrl: string | null;
+      bannerUrl: string | null;
+      city: string | null;
+      state: string | null;
+      categories: string[];
+    };
+  };
+  page: {
+    id: string;
+    title: string;
+    slug: string | null;
+    url: string;
+    isIndex: boolean;
+    components: Component[];
+  };
+  /** Páginas visíveis, para o menu de navegação. */
+  pages: { id: string; title: string; slug: string | null; isIndex: boolean }[];
+  updatedAt: string | null;
+}
+
+const isPublicPage = (page: Page) =>
+  page.type === TypePage.CUSTOMER_VIEW &&
+  page.status !== StatusPage.NOT_VISIBLE;
 
 @Injectable()
 export class SiteService {
@@ -22,310 +74,267 @@ export class SiteService {
     @InjectRepository(Page)
     private readonly pageRepository: Repository<Page>,
 
-    private readonly configService: ConfigService,
-  ) {}
+    config: ConfigService,
+  ) {
+    configureSiteUrls({
+      baseUrl: config.get<string>('HOST') ?? config.get<string>('SITE_HOST'),
+      rootDomain: config.get<string>('SITES_ROOT_DOMAIN'),
+    });
+  }
 
-  async convertImages(site: any): Promise<any> {
-    if (!site) return site;
-
-    const convertComponent = (component: any) => {
-      if (!component?.data) return component;
-
-      if (component.data.image) {
-        component.data.imageBase64 = `data:image/jpeg;base64,${component.data.image.toString(
-          'base64',
-        )}`;
-
-        delete component.data.image;
-      }
-
-      if (component.data.products?.length) {
-        component.data.products = component.data.products.map((product) => {
-          if (!product.images) return product;
-
-          const convertedImages = product.images.map((img: any) => {
-            const clone = { ...img };
-
-            if (clone.image) {
-              clone.imageBase64 = `data:image/jpeg;base64,${clone.image.toString(
-                'base64',
-              )}`;
-              delete clone.image;
-            }
-
-            return clone;
-          });
-
-          return { ...product, images: convertedImages };
-        });
-      }
-
-      return component;
-    };
-
-    if (site.index?.components) {
-      site.index.components = site.index.components.map(convertComponent);
-    }
-
-    if (site.pages) {
-      site.pages = site.pages.map((page: any) => {
-        if (page.components) {
-          page.components = page.components.map(convertComponent);
-        }
-        return page;
-      });
-    }
-
+  /**
+   * Cria o site (rascunho) com a página inicial. Usado na criação do negócio
+   * e em `POST /site`. Slug único derivado do nome [B04].
+   */
+  async createForBusiness(
+    business: Pick<Business, 'id' | 'name'>,
+    manager: EntityManager = this.siteRepository.manager,
+  ): Promise<Site> {
+    const slug = await uniqueSlug(business.name, (candidate) =>
+      manager.existsBy(Site, { slug: candidate }),
+    );
+    const site = await manager.save(
+      manager.create(Site, {
+        slug,
+        name: business.name,
+        type: TypeSite.SKETCH,
+        business: { id: business.id } as Business,
+      }),
+    );
+    const home = await manager.save(
+      manager.create(Page, {
+        title: 'Home',
+        slug: 'home',
+        status: StatusPage.SKETCH,
+        type: TypePage.CUSTOMER_VIEW,
+        site,
+      }),
+    );
+    await manager.update(Site, site.id, { index: home });
     return site;
   }
 
-  async convertMany(sites: any[]) {
-    return Promise.all(sites.map((s) => this.convertImages(s)));
-  }
-
-  private sanitizeBusiness(business: any) {
-    if (!business) return business;
-
-    const { banner, logo, ...safeBusiness } = business;
-    return safeBusiness;
-  }
-
-  private sanitizeSite(site: any) {
-    if (!site) return site;
-
-    const { index, pages, ...safeSite } = site;
-    return safeSite;
-  }
-
-  async create(createSiteDto: CreateSiteDto) {
+  async create(dto: CreateSiteDto) {
     const business = await this.businessRepository.findOne({
-      where: { id: createSiteDto.businessId },
+      where: { id: dto.businessId },
+      select: { id: true, name: true },
     });
     if (!business) throw new NotFoundException('Negócio não encontrado');
+    if (await this.siteRepository.existsBy({ business: { id: business.id } })) {
+      throw new ConflictException('Este negócio já tem um site');
+    }
+    const site = await this.createForBusiness(business);
+    if (dto.type && dto.type !== TypeSite.SKETCH) {
+      await this.siteRepository.update(site.id, { type: dto.type });
+    }
+    return this.findOne(site.id);
+  }
 
-    const HOST =
-      this.configService.get<string>('HOST') ?? 'http://localhost:3000';
-    const url = `${HOST}/${business.name.toLowerCase()}`;
+  /** Lista para o painel admin: sem páginas nem componentes [B11, E1.6]. */
+  async findAll(query: PaginationQueryDto): Promise<Paginated<Site>> {
+    const [sites, total] = await this.siteRepository.findAndCount({
+      relations: { business: true },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        type: true,
+        business: { id: true, name: true, status: true },
+      },
+      order: { name: 'ASC' },
+      skip: skipOf(query),
+      take: query.limit,
+    });
+    return paginated(sites, total, query);
+  }
 
-    const site = this.siteRepository.create({
-      ...createSiteDto,
-      business,
-      url,
-      pages: [],
+  /** Tabela do painel admin (formato já usado pelo front). */
+  async findAllOptimized() {
+    const sites = await this.siteRepository.find({
+      relations: { business: { seller: { user: true } } },
+      select: {
+        id: true,
+        slug: true,
+        type: true,
+        business: {
+          id: true,
+          name: true,
+          description: true,
+          logoKey: true,
+          seller: { id: true, user: { id: true, name: true } },
+        },
+      },
     });
 
-    const savedSite = await this.siteRepository.save(site);
+    const status = (type: TypeSite) =>
+      type === TypeSite.POSTED_PAGE
+        ? 'Visível'
+        : type === TypeSite.TEMPLATE
+          ? 'Não visível'
+          : 'Rascunho';
 
-    const indexPage = this.pageRepository.create({
-      title: 'Home',
-      status: StatusPage.SKETCH,
-      site: savedSite,
+    return sites.map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      url: s.url,
+      status: status(s.type),
+      tipo: s.type === TypeSite.SKETCH ? 'Rascunho' : 'Publicado',
+      negocio: s.business?.name ?? '—',
+      usuario: s.business?.seller?.user?.name ?? 'Desconhecido',
+      logoUrl: s.business?.logoUrl ?? null,
+      descricao: s.business?.description ?? '',
+    }));
+  }
+
+  /** Site completo para o editor do dono (todas as páginas, inclusive rascunho). */
+  async findOne(id: string): Promise<Site> {
+    const site = await this.siteRepository.findOne({
+      where: { id },
+      relations: {
+        index: { components: COMPONENT_RELATIONS },
+        pages: { components: COMPONENT_RELATIONS },
+        business: true,
+      },
     });
+    if (!site) throw new NotFoundException('Site não encontrado');
+    return site;
+  }
 
-    const savedIndex = await this.pageRepository.save(indexPage);
-
-    savedSite.index = savedIndex;
-    savedSite.pages.push(savedIndex);
-
-    await this.siteRepository.save(savedSite);
-
-    const result = await this.siteRepository.findOne({
-      where: { id: savedSite.id },
-      relations: ['business', 'index', 'pages'],
+  /**
+   * Render público por slug: só site publicado, página de cliente e não
+   * oculta. Corrige o render antigo, que pedia a relação inexistente
+   * `sections` e ignorava o tipo do site [B03].
+   */
+  async renderPublic(slug: string, pageSlug?: string): Promise<PublicPage> {
+    const site = await this.siteRepository.findOne({
+      where: { slug, type: TypeSite.POSTED_PAGE },
+      relations: {
+        index: true,
+        pages: true,
+        business: { address: true, categories: true },
+      },
     });
-
-    if (!result) {
+    if (
+      !site ||
+      site.business.status === Status.BLOCKED ||
+      site.business.status === Status.INACTIVE
+    ) {
       throw new NotFoundException('Site não encontrado');
     }
 
-    return this.convertImages(result);
-  }
+    const visible = site.pages.filter(isPublicPage);
+    const target = pageSlug
+      ? visible.find((p) => p.slug === pageSlug)
+      : (visible.find((p) => p.id === site.index?.id) ?? visible[0]);
+    if (!target) throw new NotFoundException('Página não encontrada');
 
-  async findAll() {
-    try {
-      let sites = await this.siteRepository.find({
-        relations: [
-          'index',
-          'pages',
-          'index.components',
-          'pages.components',
-          'pages.components.data',
-          'index.components.data',
-          'business',
-          'business.seller.user',
-        ],
-      });
-
-      sites = sites.map((site) => ({
-        ...site,
-        business: this.sanitizeBusiness(site.business),
-      }));
-
-      return this.convertMany(sites);
-    } catch (e) {
-      console.log(e);
-    }
-  }
-  async findAllOptimized() {
-    try {
-      const sites = await this.siteRepository.find({
-        relations: ['business', 'business.seller.user'],
-        select: {
-          id: true,
-          url: true,
-          type: true,
-
-          business: {
-            name: true,
-            description: true,
-            logo: true,
-            seller: {
-              user: {
-                name: true,
-              },
-            },
-          },
-        },
-      });
-
-      // Função para mapear o type do backend para o "status" exibido no front
-      const mapStatus = (
-        type: string,
-      ): 'Visível' | 'Não visível' | 'Rascunho' => {
-        switch (type) {
-          case 'PAGINA_POSTADA':
-            return 'Visível';
-          case 'TEMPLATE':
-            return 'Não visível';
-          default:
-            return 'Rascunho';
-        }
-      };
-
-      return sites.map((s) => ({
-        id: s.id,
-        url: s.url,
-
-        // Status que aparece na coluna da tabela
-        status: mapStatus(s.type),
-
-        // Tipo: publicado ou rascunho
-        tipo: s.type === 'RASCUNHO' ? 'Rascunho' : 'Publicado',
-
-        negocio: s.business?.name ?? '—',
-        usuario: s.business?.seller?.user?.name ?? 'Desconhecido',
-        logo: s.business?.logo ?? null,
-        descricao: s.business?.description ?? '',
-      }));
-    } catch (e) {
-      console.log(e);
-      throw e;
-    }
-  }
-
-  async findOne(id: string) {
-    const site = await this.siteRepository.findOne({
-      where: { id },
-      relations: [
-        'index',
-        'pages',
-        'index.components',
-        'pages.components',
-        'pages.components.data',
-        'index.components.data',
-        'business',
-      ],
+    const page = await this.pageRepository.findOneOrFail({
+      where: { id: target.id },
+      relations: { components: COMPONENT_RELATIONS },
     });
+    const isIndex = (p: Page) => p.id === site.index?.id;
 
-    if (!site) throw new NotFoundException('Site não encontrado');
-
-    site.business.logo = undefined;
-    site.business.banner = undefined;
-
-    return this.convertImages(site);
-  }
-
-  async findOneByName(name: string) {
-    const site = await this.siteRepository.findOne({
-      where: { name },
-      relations: [
-        'index',
-        'pages',
-        'index.components',
-        'pages.components',
-        `pages.components.data`,
-        `pages.components.data.products`,
-        `index.components.data`,
-        `index.components.data.products`,
-      ],
-    });
-
-    if (!site) throw new NotFoundException('Site não encontrado');
-
-    return this.convertImages(site);
-  }
-
-  async renderSite(fullUrl: string) {
-    const urlParts = fullUrl.split('/').filter(Boolean);
-    const baseUrl = `${urlParts[0]}//${urlParts[1]}`;
-    const siteSlug = urlParts[2];
-    const pageSlug = urlParts[3] || null;
-
-    const site = await this.siteRepository.findOne({
-      where: { url: `${baseUrl}/${siteSlug}` },
-      relations: ['pages', 'index'],
-    });
-
-    if (!site) throw new NotFoundException('Site não encontrado');
-
-    let page: Page | null = null;
-
-    if (!pageSlug) {
-      page = site.index;
-    } else {
-      page = await this.pageRepository.findOne({
-        where: { site: { id: site.id }, slug: pageSlug },
-        relations: [
-          'sections',
-          'sections.components',
-          'sections.components.childrenComponents',
-        ],
-      });
-    }
-
-    if (!page) throw new NotFoundException('Página não encontrada');
-
-    if (
-      page.type !== TypePage.CUSTOMER_VIEW ||
-      page.status !== StatusPage.VISIBLE
-    ) {
-      throw new NotFoundException(
-        'Página não disponível para visualização pública',
-      );
-    }
-
-    return this.convertImages({
+    return {
       site: {
         id: site.id,
-        name: site.business?.name,
+        slug: site.slug,
+        name: site.name,
         url: site.url,
+        business: {
+          id: site.business.id,
+          name: site.business.name,
+          description: site.business.description ?? null,
+          logoUrl: site.business.logoUrl,
+          bannerUrl: site.business.bannerUrl,
+          city: site.business.address?.city ?? null,
+          state: site.business.address?.state ?? null,
+          categories: (site.business.categories ?? []).map((c) => c.name),
+        },
       },
-      page,
-    } as any);
+      page: {
+        id: page.id,
+        title: page.title,
+        slug: page.slug,
+        url: siteUrl(site.slug, isIndex(page) ? null : page.slug),
+        isIndex: isIndex(page),
+        components: page.components,
+      },
+      pages: visible.map((p) => ({
+        id: p.id,
+        title: p.title,
+        slug: p.slug,
+        isIndex: isIndex(p),
+      })),
+      updatedAt: null,
+    };
   }
 
-  async update(id: string, updateSiteDto: UpdateSiteDto) {
-    const site = await this.findOne(id);
-    if (!site) throw new NotFoundException('Site não encontrado');
+  /** Sites publicados (para o sitemap) [E2.4]. */
+  async listPublished(): Promise<
+    { slug: string; url: string; pages: string[] }[]
+  > {
+    const sites = await this.siteRepository.find({
+      where: {
+        type: TypeSite.POSTED_PAGE,
+        business: { status: Not(Status.BLOCKED) },
+      },
+      relations: { pages: true, index: true, business: true },
+      select: {
+        id: true,
+        slug: true,
+        index: { id: true },
+        pages: { id: true, slug: true, status: true, type: true },
+        business: { id: true, status: true },
+      },
+    });
+    return sites
+      .filter((s) => s.business.status !== Status.INACTIVE)
+      .map((s) => ({
+        slug: s.slug,
+        url: s.url,
+        pages: s.pages
+          .filter((p) => isPublicPage(p) && p.id !== s.index?.id && p.slug)
+          .map((p) => p.slug),
+      }));
+  }
 
-    this.siteRepository.merge(site, updateSiteDto);
-    return this.convertImages(await this.siteRepository.save(site));
+  /** Troca o endereço do site (formato, reservados e unicidade) [E2.1]. */
+  async updateSlug(id: string, slug: string): Promise<Site> {
+    const problem = slugProblem(slug);
+    if (problem) throw new BadRequestException(problem);
+    const site = await this.siteRepository.findOne({ where: { id } });
+    if (!site) throw new NotFoundException('Site não encontrado');
+    if (site.slug === slug) return site;
+    if (await this.siteRepository.existsBy({ slug })) {
+      throw new ConflictException('Este endereço já está em uso');
+    }
+    await this.siteRepository.update(id, { slug });
+    return this.siteRepository.findOneOrFail({ where: { id } });
+  }
+
+  async slugAvailable(
+    slug: string,
+  ): Promise<{ available: boolean; reason: string | null }> {
+    const problem = slugProblem(slug);
+    if (problem) return { available: false, reason: problem };
+    const taken = await this.siteRepository.existsBy({ slug });
+    return {
+      available: !taken,
+      reason: taken ? 'Este endereço já está em uso' : null,
+    };
+  }
+
+  async update(id: string, dto: UpdateSiteDto): Promise<Site> {
+    const site = await this.siteRepository.findOne({ where: { id } });
+    if (!site) throw new NotFoundException('Site não encontrado');
+    // O negócio do site não muda depois de criado.
+    if (dto.type) await this.siteRepository.update(id, { type: dto.type });
+    return this.siteRepository.findOneOrFail({ where: { id } });
   }
 
   async remove(id: string) {
-    const site = await this.findOne(id);
+    const site = await this.siteRepository.findOne({ where: { id } });
     if (!site) throw new NotFoundException('Site não encontrado');
-
     return this.siteRepository.delete(id);
   }
 }

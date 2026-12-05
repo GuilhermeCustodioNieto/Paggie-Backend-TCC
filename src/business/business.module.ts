@@ -10,6 +10,7 @@ import { Category } from 'src/category/entities/category.entity';
 import { Site } from 'src/site/entities/site.entity';
 import { Page } from 'src/pages/entities/page.entity';
 import { Product } from 'src/products/entities/product.entity';
+import { SiteModule } from '../site/site.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { Product } from 'src/products/entities/product.entity';
     forwardRef(() => AddressModule),
     forwardRef(() => Seller),
     forwardRef(() => Category),
+    SiteModule,
   ],
   controllers: [BusinessController],
   providers: [BusinessService],

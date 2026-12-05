@@ -1,96 +1,96 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Not, Repository } from 'typeorm';
 import { CreatePageDto } from './dto/create-page.dto';
 import { UpdatePageDto } from './dto/update-page.dto';
-import { Repository } from 'typeorm';
-import { InjectRepository } from '@nestjs/typeorm';
 import { Page } from './entities/page.entity';
 import { TypePage } from './entities/TypePage';
-import { Component } from 'src/components/entities/component.entity';
+import { Site } from '../site/entities/site.entity';
+import { COMPONENT_RELATIONS } from '../components/components.service';
+import { uniqueSlug } from '../site/slug';
 
 @Injectable()
 export class PagesService {
   constructor(
     @InjectRepository(Page)
     private readonly pageRepository: Repository<Page>,
-
-    @InjectRepository(Component)
-    private readonly componentRepository: Repository<Component>,
   ) {}
 
-  async create(createPageDto: CreatePageDto) {
-    const page = this.pageRepository.create({
-      ...createPageDto,
-      slug: 'site.html',
-    });
-
-    return this.pageRepository.save(page);
-  }
-
-  // --------------------------------------------------
-  // GET /pages  → retorna pages + components[]
-  // --------------------------------------------------
-  async findAll(siteId?: string) {
-    const pages = await this.pageRepository.find({
-      where: siteId ? { site: { id: siteId } } : {},
-    });
-
-    const result = await Promise.all(
-      pages.map(async (page) => {
-        const components = await this.componentRepository.find({
-          where: { pageId: page.id },
-          relations: ['data'],
-        });
-
-        return { ...page, components };
-      }),
+  /** Slug da página único dentro do site (antes todas viravam "site.html"). */
+  private pageSlug(siteId: string, title: string, exceptId?: string) {
+    return uniqueSlug(
+      title,
+      (slug) =>
+        this.pageRepository.existsBy({
+          slug,
+          site: { id: siteId },
+          ...(exceptId ? { id: Not(exceptId) } : {}),
+        }),
+      'pagina',
     );
-
-    return result;
   }
 
-  // --------------------------------------------------
-  // GET /pages/:id → retorna page + components[]
-  // --------------------------------------------------
-  async findOne(id: string) {
-    const page = await this.pageRepository.findOne({ where: { id } });
-
-    if (!page) {
-      throw new NotFoundException('Página não encontrada');
-    }
-
-    const components = await this.componentRepository.find({
-      where: { pageId: id },
-      relations: ['data'],
+  async create(createPageDto: CreatePageDto) {
+    const { siteId, ...fields } = createPageDto;
+    const page = this.pageRepository.create({
+      ...fields,
+      // antes o siteId era ignorado e a página ficava órfã
+      site: { id: siteId } as Site,
+      slug: await this.pageSlug(siteId, fields.title),
     });
+    const saved = await this.pageRepository.save(page);
+    return this.findOne(saved.id);
+  }
 
-    return {
-      ...page,
-      components,
-    };
+  /** Páginas de um site, com componentes (uma consulta, sem N+1) [E1.6]. */
+  async findAll(siteId?: string) {
+    return this.pageRepository.find({
+      where: siteId ? { site: { id: siteId } } : {},
+      relations: { components: COMPONENT_RELATIONS },
+      order: { title: 'ASC' },
+    });
+  }
+
+  async findOne(id: string) {
+    const page = await this.pageRepository.findOne({
+      where: { id },
+      relations: { components: COMPONENT_RELATIONS, site: true },
+    });
+    if (!page) throw new NotFoundException('Página não encontrada');
+    return page;
   }
 
   async findByType(type: TypePage) {
     const page = await this.pageRepository.findOne({ where: { type } });
-
-    if (!page) {
-      throw new NotFoundException('Página não encontrada');
-    }
-
+    if (!page) throw new NotFoundException('Página não encontrada');
     return page;
   }
 
   async update(id: string, updatePageDto: UpdatePageDto) {
-    const page = await this.pageRepository.preload({ id, ...updatePageDto });
-
-    if (!page) {
+    const page = await this.pageRepository.findOne({
+      where: { id },
+      relations: { site: true },
+    });
+    if (!page)
       throw new NotFoundException(`Página com ID ${id} não encontrada`);
-    }
 
-    return this.pageRepository.save(page);
+    // A página não muda de site; o slug acompanha o título.
+    const { siteId: _siteId, ...fields } = updatePageDto;
+    void _siteId;
+    Object.assign(page, fields);
+    if (fields.title && page.site) {
+      page.slug =
+        page.slug === 'home'
+          ? page.slug
+          : await this.pageSlug(page.site.id, fields.title, page.id);
+    }
+    await this.pageRepository.save(page);
+    return this.findOne(id);
   }
 
   async remove(id: string) {
-    const page = await this.findOne(id);
+    const page = await this.pageRepository.findOne({ where: { id } });
+    if (!page) throw new NotFoundException('Página não encontrada');
     return this.pageRepository.remove(page);
   }
 }

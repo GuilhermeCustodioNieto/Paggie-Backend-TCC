@@ -90,6 +90,6 @@ export class CartItemsService {
   }
 
   async clearByCartId(cartId: string) {
-    await this.cartItemRepo.delete({ cart: { id: cartId } as any });
+    await this.cartItemRepo.delete({ cart: { id: cartId } });
   }
 }

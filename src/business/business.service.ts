@@ -12,12 +12,12 @@ import { Repository } from 'typeorm';
 import { Address } from 'src/user/entities/address.entity';
 import { Seller } from 'src/seller/entities/seller.entity';
 import { Category } from 'src/category/entities/category.entity';
-import sharp from 'sharp';
+import { ImageService } from '../storage/image.service';
+import { SiteService } from '../site/site.service';
+import { SearchBusinessDto } from './dto/search-business.dto';
 import { Page } from 'src/pages/entities/page.entity';
 import { Site } from 'src/site/entities/site.entity';
-import { TypeSite } from 'src/site/entities/TypeSite';
 import { ConfigService } from '@nestjs/config';
-import { StatusPage } from 'src/pages/entities/StatusPage';
 
 import { cpf, cnpj } from 'cpf-cnpj-validator';
 import { Product } from 'src/products/entities/product.entity';
@@ -40,6 +40,8 @@ export class BusinessService {
     private readonly configService: ConfigService,
     @InjectRepository(Product)
     private readonly productRepository: Repository<Product>,
+    private readonly images: ImageService,
+    private readonly sites: SiteService,
   ) {}
 
   /** ID do registro de vendedor do usuário (403 se não for vendedor). */
@@ -112,77 +114,34 @@ export class BusinessService {
 
     const savedBusiness = await this.businessRepository.save(business);
 
-    const HOST =
-      this.configService.get<string>('HOST') ?? 'http://localhost:3000';
-
-    const site = this.siteRepository.create({
-      url: `${HOST}/${savedBusiness.name.toLowerCase().replace(/\s+/g, '-')}`,
-      name: savedBusiness.name.toLowerCase().replace(/\s+/g, '-'),
-      type: TypeSite.SKETCH,
-      business: savedBusiness,
-    });
-
-    const savedSite = await this.siteRepository.save(site);
-
-    const homePage = this.pageRepository.create({
-      title: 'Home',
-      status: StatusPage.SKETCH,
-      site: savedSite,
-    });
-
-    const savedPage = await this.pageRepository.save(homePage);
-
-    savedSite.index = savedPage;
-    savedSite.pages = [savedPage];
-    await this.siteRepository.save(savedSite);
+    await this.sites.createForBusiness(savedBusiness);
 
     const findedPage = await this.findOne(savedBusiness.id);
     return findedPage;
   }
 
   async updateLogo(id: string, file: Express.Multer.File) {
-    if (!file) throw new BadRequestException('Imagem é obrigatória');
-    const business = await this.businessRepository.findOne({ where: { id } });
-    if (!business) throw new NotFoundException('Negócio não encontrado');
-
-    const jpegBuffer = await sharp(file.buffer)
-      .jpeg({ quality: 80 })
-      .toBuffer();
-
-    business.logo = jpegBuffer;
-    await this.businessRepository.save(business);
-
-    const result = { ...business } as any;
-
-    result.logoBase64 = business.logo
-      ? `data:image/jpeg;base64,${business.logo.toString('base64')}`
-      : null;
-
-    delete result.logo;
-    return result;
+    return this.updateImage(id, file, 'logo');
   }
 
   async updateBanner(id: string, file: Express.Multer.File) {
+    return this.updateImage(id, file, 'banner');
+  }
+
+  /** Grava a imagem no storage e guarda só a chave [B12]. */
+  private async updateImage(
+    id: string,
+    file: Express.Multer.File,
+    kind: 'logo' | 'banner',
+  ) {
     if (!file) throw new BadRequestException('Imagem é obrigatória');
     const business = await this.businessRepository.findOne({ where: { id } });
     if (!business) throw new NotFoundException('Negócio não encontrado');
 
-    const jpegBuffer = await sharp(file.buffer)
-      .resize({ width: 800 })
-      .jpeg({ quality: 80 })
-      .toBuffer();
-
-    business.banner = jpegBuffer;
-    await this.businessRepository.save(business);
-
-    const result = { ...business } as any;
-
-    result.bannerBase64 = business.banner
-      ? `data:image/jpeg;base64,${business.banner.toString('base64')}`
-      : null;
-
-    delete result.banner;
-    return result;
+    const field = kind === 'logo' ? 'logoKey' : 'bannerKey';
+    const key = await this.images.replace(kind, file.buffer, business[field]);
+    await this.businessRepository.update(id, { [field]: key });
+    return this.findOne(id);
   }
 
   async findAll() {
@@ -200,24 +159,11 @@ export class BusinessService {
     });
 
     return businesses.map((b) => {
-      if (b.logo) {
-        b['logoBase64'] = `data:image/jpeg;base64,${b.logo.toString('base64')}`;
-        delete b.logo;
-      }
-      if (b.banner) {
-        b['bannerBase64'] =
-          `data:image/jpeg;base64,${b.banner.toString('base64')}`;
-        delete b.banner;
-      }
       return b;
     });
   }
 
-  async search(filters: {
-    categories?: string[];
-    gender?: string;
-    search?: string;
-  }) {
+  async search(filters: SearchBusinessDto) {
     try {
       const query = this.businessRepository
         .createQueryBuilder('business')
@@ -244,10 +190,8 @@ export class BusinessService {
         });
       }
 
-      if (filters.gender) {
-        const genders = Array.isArray(filters.gender)
-          ? filters.gender
-          : [filters.gender];
+      if (filters.gender && filters.gender.length > 0) {
+        const genders = filters.gender;
 
         query.andWhere(
           genders
@@ -260,16 +204,6 @@ export class BusinessService {
       const results = await query.getMany();
 
       return results.map((b) => {
-        if (b.logo) {
-          b['logoBase64'] =
-            `data:image/jpeg;base64,${b.logo.toString('base64')}`;
-          delete b.logo;
-        }
-        if (b.banner) {
-          b['bannerBase64'] =
-            `data:image/jpeg;base64,${b.banner.toString('base64')}`;
-          delete b.banner;
-        }
         return b;
       });
     } catch (error) {
@@ -295,15 +229,6 @@ export class BusinessService {
     });
 
     return businesses.map((b) => {
-      if (b.logo) {
-        b['logoBase64'] = `data:image/jpeg;base64,${b.logo.toString('base64')}`;
-        delete b.logo;
-      }
-      if (b.banner) {
-        b['bannerBase64'] =
-          `data:image/jpeg;base64,${b.banner.toString('base64')}`;
-        delete b.banner;
-      }
       return b;
     });
   }
@@ -315,18 +240,6 @@ export class BusinessService {
     });
 
     if (!business) throw new NotFoundException('Negócio não encontrado');
-
-    if (business.logo) {
-      business['logoBase64'] =
-        `data:image/jpeg;base64,${business.logo.toString('base64')}`;
-      delete business.logo;
-    }
-
-    if (business.banner) {
-      business['bannerBase64'] =
-        `data:image/jpeg;base64,${business.banner.toString('base64')}`;
-      delete business.banner;
-    }
 
     return business;
   }

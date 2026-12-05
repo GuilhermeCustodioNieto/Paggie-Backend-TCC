@@ -124,6 +124,53 @@ export class EnvironmentVariables {
   @IsString()
   HOST?: string;
 
+  /**
+   * Domínio raiz dos sites em subdomínio (ex.: paggie.app → cafe.paggie.app).
+   * Vazio = sites em `<HOST>/<slug>` (E2.3).
+   */
+  @IsOptional()
+  @IsString()
+  SITES_ROOT_DOMAIN?: string;
+
+  // Storage de imagens (S3 compatível: AWS S3, Cloudflare R2, MinIO) [B12].
+  // Sem STORAGE_BUCKET, fora de produção, as imagens ficam em memória.
+  @IsOptional()
+  @IsString()
+  STORAGE_BUCKET?: string;
+
+  @IsOptional()
+  @IsString()
+  STORAGE_REGION?: string;
+
+  /** Endpoint S3 (R2/MinIO). Vazio = AWS. */
+  @IsOptional()
+  @IsString()
+  STORAGE_ENDPOINT?: string;
+
+  @ValidateIf((env: EnvironmentVariables) => Boolean(env.STORAGE_BUCKET))
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_ACCESS_KEY_ID?: string;
+
+  @ValidateIf((env: EnvironmentVariables) => Boolean(env.STORAGE_BUCKET))
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_SECRET_ACCESS_KEY?: string;
+
+  /** Base pública dos arquivos (CDN ou URL pública do bucket). */
+  @ValidateIf((env: EnvironmentVariables) => Boolean(env.STORAGE_BUCKET))
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_PUBLIC_URL?: string;
+
+  /** true para MinIO (bucket no caminho da URL). */
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsOptional()
+  @IsBoolean()
+  STORAGE_FORCE_PATH_STYLE?: boolean;
+
   /** URL pública da API (sem /api), usada no webhook do Mercado Pago. */
   @IsOptional()
   @IsString()

@@ -1,6 +1,9 @@
 import { Component } from 'src/components/entities/component.entity';
 import { Product } from 'src/products/entities/product.entity';
+import { Exclude } from 'class-transformer';
+import { publicUrl } from '../../storage/public-url';
 import {
+  AfterLoad,
   Column,
   Entity,
   JoinColumn,
@@ -18,18 +21,21 @@ export class ComponentData {
   @Column()
   type: string;
 
-  // @Column({
-  //   type: 'nvarchar',
-  //   length: 'max',
-  //   transformer: {
-  //     to: (value: Record<string, any>) => JSON.stringify(value),
-  //     from: (value: string) => JSON.parse(value),
-  //   },
-  // })
-  // props: Record<string, any>;
-
-  @Column({ type: 'bytea', nullable: true })
+  /** Legado (bytea): só lido pelo `npm run images:migrate` [B12]. */
+  @Exclude()
+  @Column({ type: 'bytea', nullable: true, select: false, name: 'image' })
   image?: Buffer;
+
+  @Exclude()
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'image_key' })
+  imageKey: string | null;
+
+  imageUrl: string | null;
+
+  @AfterLoad()
+  protected exposeImageUrls(): void {
+    this.imageUrl = publicUrl(this.imageKey);
+  }
 
   @OneToOne(() => Component, (component) => component.data, {
     onDelete: 'CASCADE',
@@ -44,6 +50,4 @@ export class ComponentData {
     inverseJoinColumn: { name: 'product_id', referencedColumnName: 'id' },
   })
   products: Product[];
-
-  imageBase64?: string;
 }

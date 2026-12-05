@@ -11,6 +11,8 @@ import { Factories } from './factories';
 import { InMemoryMailer } from './in-memory-mailer';
 import { AuthHelper } from './auth';
 import { FakePaymentGateway } from './fake-payment-gateway';
+import { MemoryStorage } from '../../src/storage/memory.storage';
+import { OBJECT_STORAGE } from '../../src/storage/storage';
 import { PAYMENT_GATEWAY } from '../../src/payments/gateway/payment-gateway';
 
 export interface TestApp {
@@ -19,6 +21,8 @@ export interface TestApp {
   mailer: InMemoryMailer;
   /** Mercado Pago falso: `t.payments.pay({...})` e `t.payments.lastPreference()`. */
   payments: FakePaymentGateway;
+  /** Storage de imagens em memória: `t.storage.objects`. */
+  storage: MemoryStorage;
   factories: Factories;
   auth: AuthHelper;
   /** Cliente HTTP já com o prefixo `/api`: `api().get('/users')`. */
@@ -42,12 +46,15 @@ export type ApiClient = Record<Method, (path: string) => request.Test>;
 export async function createTestApp(): Promise<TestApp> {
   const mailer = new InMemoryMailer();
   const payments = new FakePaymentGateway();
+  const storage = new MemoryStorage();
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MailerService)
     .useValue(mailer)
     .overrideProvider(PAYMENT_GATEWAY)
     .useValue(payments)
+    .overrideProvider(OBJECT_STORAGE)
+    .useValue(storage)
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: ['error'] });
@@ -78,12 +85,14 @@ export async function createTestApp(): Promise<TestApp> {
     dataSource,
     mailer,
     payments,
+    storage,
     factories,
     auth,
     api,
     reset: async () => {
       mailer.clear();
       payments.clear();
+      storage.clear();
       await resetDatabase(dataSource);
     },
     sql: <T>(text: string, params: unknown[] = []) =>

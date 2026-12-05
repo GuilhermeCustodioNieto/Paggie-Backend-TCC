@@ -1,15 +1,33 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Not } from 'typeorm';
+import { randomUUID } from 'crypto';
+import { EntityManager, In, Not, Repository } from 'typeorm';
 import { Component } from './entities/component.entity';
-import { CreateComponentDto } from './dto/create-component.dto';
+import {
+  ComponentDataInputDto,
+  CreateComponentDto,
+} from './dto/create-component.dto';
 import { UpdateComponentDto } from './dto/update-component.dto';
-import { ComponentData } from 'src/component-data/entities/component-data.entity';
-import { Product } from 'src/products/entities/product.entity';
+import { ComponentData } from '../component-data/entities/component-data.entity';
+import { Product } from '../products/entities/product.entity';
+import { Page } from '../pages/entities/page.entity';
+import { ImageService } from '../storage/image.service';
+
+/** Relações que o editor e o render público precisam (sem blobs). */
+export const COMPONENT_RELATIONS = {
+  data: { products: { images: true } },
+} as const;
+
+export interface BulkSaveResult {
+  /** Nova versão da página: mande-a no próximo save (`version`). */
+  version: number;
+  components: Component[];
+}
 
 @Injectable()
 export class ComponentsService {
@@ -19,46 +37,9 @@ export class ComponentsService {
 
     @InjectRepository(ComponentData)
     private readonly componentDataRepository: Repository<ComponentData>,
+
+    private readonly images: ImageService,
   ) {}
-
-  private convertImages(component: Component) {
-    if (!component?.data) return component;
-
-    if (component.data.image) {
-      component.data.imageBase64 = `data:image/jpeg;base64,${component.data.image.toString(
-        'base64',
-      )}`;
-
-      delete component.data.image;
-    }
-
-    if (component.data.products?.length) {
-      component.data.products = component.data.products.map((product) => {
-        if (!product.images) return product;
-
-        const convertedImages = product.images.map((img: any) => {
-          const clone = { ...img };
-
-          if (clone.image) {
-            clone.imageBase64 = `data:image/jpeg;base64,${clone.image.toString(
-              'base64',
-            )}`;
-            delete clone.image;
-          }
-
-          return clone;
-        });
-
-        return { ...product, images: convertedImages };
-      });
-    }
-
-    return component;
-  }
-
-  private convertMany(arr: Component[]) {
-    return arr.map((c) => this.convertImages(c));
-  }
 
   /** Linha da tabela a partir do DTO. O pageId vem sempre da rota/parâmetro. */
   private toRow(dto: CreateComponentDto, pageId: string): Partial<Component> {
@@ -95,256 +76,206 @@ export class ComponentsService {
     return this.componentRepository.find({ where: { id: dto.id } });
   }
 
-  // Helper para mapear arquivo ao component (aceita fieldnames com index ou com data.id)
-  private findFileForComponent(
+  /** Arquivo enviado para o componente: `data.imageField` ou `file_<índice>`. */
+  private fileFor(
     dto: CreateComponentDto,
     index: number,
-    files?: Express.Multer.File[],
+    files: Map<string, Express.Multer.File>,
   ): Express.Multer.File | undefined {
-    if (!files || files.length === 0) return undefined;
-
-    // possíveis padrões de fieldname que o front pode enviar:
-    // components[0][data][image]
-    // components[0].data.image
-    // data.image
-    // components[0][image]
-    // etc.
-    const candidates = [
-      `components[${index}][data][image]`,
-      `components[${index}].data.image`,
-      `components[${index}][image]`,
-      `data.image`,
-      `image`,
-    ];
-
-    // 1) buscar por nomes exatos
-    for (const name of candidates) {
-      const found = files.find((f) => f.fieldname === name);
-      if (found) return found;
-    }
-
-    // 2) buscar por data.id se presente (campo id do component.data)
-    const dataId = dto?.data?.id;
-    if (dataId) {
-      const found = files.find(
-        (f) => f.fieldname.includes(dataId) || f.originalname.includes(dataId),
-      );
-      if (found) return found;
-    }
-
-    // 3) se não achar por nome, tentar pela posição: assumir que ordem dos arquivos corresponde aos components
-    // isso é arriscado, mas um fallback útil
-    if (files[index]) return files[index];
-
-    // último recurso: procurar qualquer arquivo cujo fieldname contenha 'data' e 'image'
-    const fallback = files.find((f) => /data.*image/i.test(f.fieldname));
-    if (fallback) return fallback;
-
-    return undefined;
-  }
-
-  async bulkCreateOrUpdate(
-    components: CreateComponentDto[],
-    pageId: string,
-    files?: Express.Multer.File[],
-  ) {
-    try {
-      const idsList = components.map((c) => c.id);
-
-      // Apaga os ausentes e grava o resto atomicamente: uma falha no meio
-      // não deixa a página pela metade.
-      await this.componentRepository.manager.transaction(async (manager) => {
-        const repo = manager.getRepository(Component);
-        await repo.delete(
-          idsList.length > 0 ? { pageId, id: Not(In(idsList)) } : { pageId },
-        );
-        if (idsList.length > 0) {
-          await repo.upsert(
-            components.map((c) => this.toRow(c, pageId)),
-            ['id'],
-          );
-        }
-      });
-
-      const allComponents = await this.componentRepository.find({
-        where: { id: In(idsList) },
-        relations: ['data', 'data.products', 'data.products.images'],
-      });
-
-      const mapComponents = new Map(allComponents.map((c) => [c.id, c]));
-
-      for (let i = 0; i < components.length; i++) {
-        const dto = components[i];
-        const component = mapComponents.get(dto.id);
-        const data = dto.data;
-
-        if (!component) {
-          console.warn(`Componente ${dto.id} não encontrado após salvar`);
-          continue;
-        }
-
-        if (component.data) continue;
-
-        if (data) {
-          const entity = this.componentDataRepository.create({
-            id: data.id,
-            type: data.type,
-            component: { id: component.id },
-          });
-
-          const fileForThis = this.findFileForComponent(dto, i, files);
-          if (fileForThis) {
-            entity.image = fileForThis.buffer;
-          }
-
-          if (data.productIds?.length) {
-            entity.products = await this.componentDataRepository.manager
-              .getRepository(Product)
-              .findBy({ id: In(data.productIds) });
-          }
-
-          await this.componentDataRepository.save(entity);
-          component.data = entity;
-        }
-      }
-
-      return this.convertMany(allComponents);
-    } catch (err) {
-      console.error(err);
-      throw err;
-    }
+    return files.get(dto.data?.imageField ?? `file_${index}`);
   }
 
   /**
-   * create agora aceita arquivos (files array) — o controller passa o files recebidos.
-   * Ele busca o arquivo correspondente (data.image ou data.id) e salva no component.data.image
+   * Salva a página inteira do editor: apaga os componentes ausentes e faz
+   * upsert do resto, tudo em uma transação com a página travada.
+   *
+   * Com `expectedVersion`, recusa (409) se outra aba/sessão salvou antes —
+   * evita que um save atrasado apague o trabalho mais novo [B13].
    */
-  async create(dto: CreateComponentDto, files?: Express.Multer.File[]) {
-    const rows = await this.createOrUpdateExplicitQuery(dto);
-    const returned = Array.isArray(rows) ? rows[0] : rows;
+  async bulkCreateOrUpdate(
+    components: CreateComponentDto[],
+    pageId: string,
+    files: Express.Multer.File[] = [],
+    expectedVersion?: number,
+  ): Promise<BulkSaveResult> {
+    const byField = new Map(files.map((f) => [f.fieldname, f]));
 
-    const component = await this.componentRepository.findOne({
-      where: { id: returned.id },
-      relations: ['data', 'data.products', 'data.products.images'],
-    });
-
-    if (!component) throw new NotFoundException();
-
-    const { data } = dto;
-
-    // localizar arquivo para esse component (create single -> index 0)
-    const fileForThis = this.findFileForComponent(dto, 0, files);
-
-    if (!component.data) {
-      const newData = this.componentDataRepository.create({
-        id: data?.id,
-        type: data?.type || '',
-        component,
-        products: [],
-      });
-
-      // SALVAR IMAGEM NO COMPONENT_DATA (se houver)
-      if (fileForThis) {
-        newData.image = fileForThis.buffer;
-      } else if (data?.imageBase64) {
-        // fallback: se front mandou base64 no campo data.imageBase64
-        const base64 = data.imageBase64.replace(/^data:image\/\w+;base64,/, '');
-        newData.image = Buffer.from(base64, 'base64');
+    // Uploads antes da transação (rede fora do lock); desfeitos se ela falhar.
+    const uploaded = new Map<string, string>();
+    for (const [index, dto] of components.entries()) {
+      const file = this.fileFor(dto, index, byField);
+      if (dto.data && file) {
+        uploaded.set(
+          dto.id,
+          await this.images.upload('component', file.buffer),
+        );
       }
-
-      if (data?.productIds?.length) {
-        newData.products = await this.componentDataRepository.manager
-          .getRepository(Product)
-          .findBy({ id: In(data.productIds) });
-      }
-
-      await this.componentDataRepository.save(newData);
-      component.data = newData;
-    } else {
-      const existing = component.data;
-
-      existing.type = data?.type ?? '';
-
-      // se foi enviada imagem, sobrescreve a existente (comportamento opcional — me diga se não quiser sobrescrever)
-      if (fileForThis) {
-        existing.image = fileForThis.buffer;
-      } else if (data?.imageBase64) {
-        const base64 = data.imageBase64.replace(/^data:image\/\w+;base64,/, '');
-        existing.image = Buffer.from(base64, 'base64');
-      }
-
-      if (data?.productIds?.length) {
-        existing.products = await this.componentDataRepository.manager
-          .getRepository(Product)
-          .findBy({ id: In(data.productIds) });
-      } else {
-        existing.products = [];
-      }
-
-      await this.componentDataRepository.save(existing);
     }
 
-    const final = await this.componentRepository.findOne({
-      where: { id: component.id },
-      relations: ['data', 'data.products', 'data.products.images'],
-    });
+    const obsoleteKeys: (string | null)[] = [];
+    let version: number;
+    try {
+      version = await this.componentRepository.manager.transaction(
+        async (manager) => {
+          const page = await manager.findOne(Page, {
+            where: { id: pageId },
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (!page) throw new NotFoundException('Página não encontrada');
+          if (
+            expectedVersion !== undefined &&
+            page.version !== expectedVersion
+          ) {
+            throw new ConflictException({
+              message:
+                'A página foi alterada em outra aba ou dispositivo. Recarregue para continuar.',
+              currentVersion: page.version,
+            });
+          }
 
-    return this.convertImages(final as Component);
+          const ids = components.map((c) => c.id);
+          const removed = await manager.find(Component, {
+            where: ids.length > 0 ? { pageId, id: Not(In(ids)) } : { pageId },
+            relations: { data: true },
+          });
+          obsoleteKeys.push(...removed.map((c) => c.data?.imageKey ?? null));
+
+          const repo = manager.getRepository(Component);
+          await repo.delete(
+            ids.length > 0 ? { pageId, id: Not(In(ids)) } : { pageId },
+          );
+          if (ids.length > 0) {
+            await repo.upsert(
+              components.map((c) => this.toRow(c, pageId)),
+              ['id'],
+            );
+          }
+
+          for (const dto of components) {
+            if (!dto.data) continue;
+            const previousKey = await this.saveData(
+              manager,
+              dto.id,
+              dto.data,
+              uploaded.get(dto.id),
+            );
+            if (uploaded.has(dto.id)) obsoleteKeys.push(previousKey);
+          }
+
+          page.version += 1;
+          await manager.update(Page, page.id, { version: page.version });
+          return page.version;
+        },
+      );
+    } catch (error) {
+      for (const key of uploaded.values()) await this.images.remove(key);
+      throw error;
+    }
+
+    for (const key of obsoleteKeys) await this.images.remove(key);
+
+    return {
+      version,
+      components: await this.componentRepository.find({
+        where: { pageId },
+        relations: COMPONENT_RELATIONS,
+      }),
+    };
+  }
+
+  /**
+   * Cria/atualiza os dados do componente. Produtos só mudam se `productIds`
+   * vier no payload; a imagem só muda se houver upload novo.
+   * Devolve a chave da imagem anterior (para apagar depois do commit).
+   */
+  private async saveData(
+    manager: EntityManager,
+    componentId: string,
+    input: ComponentDataInputDto,
+    imageKey: string | undefined,
+  ): Promise<string | null> {
+    const existing = await manager.findOne(ComponentData, {
+      where: { component: { id: componentId } },
+      relations: { products: true },
+    });
+    const data =
+      existing ??
+      manager.create(ComponentData, {
+        id: input.id ?? randomUUID(),
+        component: { id: componentId } as Component,
+        products: [],
+      });
+    const previousKey = existing?.imageKey ?? null;
+
+    data.type = input.type ?? data.type ?? '';
+    if (imageKey) data.imageKey = imageKey;
+    if (input.productIds) {
+      data.products = input.productIds.length
+        ? await manager.findBy(Product, { id: In(input.productIds) })
+        : [];
+    }
+    await manager.save(ComponentData, data);
+    return previousKey;
+  }
+
+  /** Cria um componente avulso (mesmas regras do save em lote). */
+  async create(dto: CreateComponentDto, files: Express.Multer.File[] = []) {
+    const byField = new Map(files.map((f) => [f.fieldname, f]));
+    await this.componentRepository.upsert(this.toRow(dto, dto.pageId), ['id']);
+    if (dto.data) {
+      const file = this.fileFor(dto, 0, byField);
+      const key = file
+        ? await this.images.upload('component', file.buffer)
+        : undefined;
+      const previous = await this.componentRepository.manager.transaction(
+        (manager) => this.saveData(manager, dto.id, dto.data!, key),
+      );
+      if (key) await this.images.remove(previous);
+    }
+    return this.findOne(dto.id);
   }
 
   async findAll() {
-    const list = await this.componentRepository.find({
-      relations: ['data', 'data.products', 'data.products.images'],
-    });
-
-    return this.convertMany(list);
+    return this.componentRepository.find({ relations: COMPONENT_RELATIONS });
   }
 
   async findOne(id: string) {
     const component = await this.componentRepository.findOne({
       where: { id },
-      relations: ['data', 'data.products', 'data.products.images'],
+      relations: COMPONENT_RELATIONS,
     });
-
-    if (!component) throw new NotFoundException();
-
-    return this.convertImages(component);
+    if (!component) throw new NotFoundException('Componente não encontrado');
+    return component;
   }
 
   async update(id: string, updateComponentDto: UpdateComponentDto) {
     const component = await this.componentRepository.findOne({
       where: { id },
     });
+    if (!component) throw new NotFoundException('Componente não encontrado');
 
-    if (!component) throw new NotFoundException();
-
-    const updated = {
+    const { data: _data, ...fields } = updateComponentDto;
+    void _data;
+    await this.componentRepository.save({
       ...component,
-      ...updateComponentDto,
-      props:
-        typeof updateComponentDto.props === 'object'
-          ? updateComponentDto.props
-          : updateComponentDto.props,
-    };
-
-    await this.componentRepository.save(updated);
-
+      ...fields,
+      width:
+        fields.width !== undefined ? String(fields.width) : component.width,
+      height:
+        fields.height !== undefined ? String(fields.height) : component.height,
+    });
     return this.findOne(id);
   }
 
   async remove(id: string) {
-    try {
-      const component = await this.componentRepository.findOne({
-        where: { id },
-      });
+    const component = await this.componentRepository.findOne({
+      where: { id },
+      relations: { data: true },
+    });
+    if (!component) throw new NotFoundException('Componente não encontrado');
 
-      if (!component) throw new NotFoundException();
-
-      await this.componentRepository.delete(id);
-
-      return { message: 'Componente removido com sucesso' };
-    } catch (e) {
-      console.log(e);
-    }
+    await this.componentRepository.delete(id);
+    await this.images.remove(component.data?.imageKey);
+    return { message: 'Componente removido com sucesso' };
   }
 }

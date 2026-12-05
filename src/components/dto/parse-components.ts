@@ -45,6 +45,16 @@ export function parseComponents(
   );
 }
 
+/** `version` do multipart (string) ou JSON; ausente = sem checagem. */
+export function parseVersion(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const value = typeof raw === 'string' ? Number(raw) : raw;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new BadRequestException('version deve ser um inteiro >= 0');
+  }
+  return value;
+}
+
 export function parseComponent(raw: unknown, prefix = ''): CreateComponentDto {
   let value: unknown = raw;
   if (typeof raw === 'string') {

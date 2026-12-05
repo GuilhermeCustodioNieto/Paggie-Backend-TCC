@@ -1,6 +1,7 @@
 import { BusinessEvaluation } from 'src/business-evaluation/entities/business-evaluation.entity';
 import { Address } from './../../user/entities/address.entity';
 import {
+  AfterLoad,
   Column,
   Entity,
   Index,
@@ -22,6 +23,8 @@ import { Order } from 'src/orders/entities/order.entity';
 import { Cart } from 'src/cart/entities/cart.entity';
 import { Product } from 'src/products/entities/product.entity';
 import { Site } from 'src/site/entities/site.entity';
+import { Exclude } from 'class-transformer';
+import { publicUrl } from '../../storage/public-url';
 
 @Entity('tb_business')
 export class Business {
@@ -69,18 +72,39 @@ export class Business {
   )
   businessReports: BusinessReport[];
 
-  @Column({ type: 'bytea', nullable: true })
+  /** Legado (bytea): só lido pelo `npm run images:migrate` [B12]. */
+  @Exclude()
+  @Column({ type: 'bytea', nullable: true, select: false, name: 'logo' })
   logo?: Buffer;
 
-  @Column({ type: 'bytea', nullable: true })
+  /** Legado (bytea): só lido pelo `npm run images:migrate` [B12]. */
+  @Exclude()
+  @Column({ type: 'bytea', nullable: true, select: false, name: 'banner' })
   banner?: Buffer;
+
+  @Exclude()
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'logo_key' })
+  logoKey: string | null;
+
+  @Exclude()
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'banner_key' })
+  bannerKey: string | null;
+
+  logoUrl: string | null;
+  bannerUrl: string | null;
+
+  @AfterLoad()
+  protected exposeImageUrls(): void {
+    this.logoUrl = publicUrl(this.logoKey);
+    this.bannerUrl = publicUrl(this.bannerKey);
+  }
 
   @Column({
     type: 'text',
     nullable: false,
     transformer: {
       to: (value: DeliveryMethod[]) => JSON.stringify(value),
-      from: (value: string) => JSON.parse(value),
+      from: (value: string) => JSON.parse(value) as DeliveryMethod[],
     },
   })
   deliveryMethods: DeliveryMethod[];
@@ -96,7 +120,7 @@ export class Business {
     nullable: false,
     transformer: {
       to: (value: Gender[]) => JSON.stringify(value),
-      from: (value: string) => JSON.parse(value),
+      from: (value: string) => JSON.parse(value) as Gender[],
     },
   })
   targetGender: Gender[];

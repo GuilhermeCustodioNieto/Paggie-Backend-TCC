@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { parseComponent, parseComponents } from './parse-components';
+import {
+  parseComponent,
+  parseComponents,
+  parseVersion,
+} from './parse-components';
 
 const pageId = '0b6f3c43-4a0f-4f4b-9a0e-8b1d1b1f0001';
 const valid = {
@@ -26,12 +30,36 @@ describe('parseComponents', () => {
 
   it('descarta campos desconhecidos', () => {
     const [dto] = parseComponents(
-      [{ ...valid, createdAt: 'x', data: { imageField: 'f', type: 't' } }],
+      [{ ...valid, createdAt: 'x', data: { imageBase64: 'f', type: 't' } }],
       pageId,
     );
     expect(dto).not.toHaveProperty('createdAt');
-    expect(dto.data).not.toHaveProperty('imageField');
+    expect(dto.data).not.toHaveProperty('imageBase64');
     expect(dto.data?.type).toBe('t');
+  });
+
+  it('aceita a referência do arquivo da imagem só no formato file_<n>', () => {
+    const [dto] = parseComponents(
+      [{ ...valid, data: { imageField: 'file_2' } }],
+      pageId,
+    );
+    expect(dto.data?.imageField).toBe('file_2');
+    expect(() =>
+      parseComponents([{ ...valid, data: { imageField: '../x' } }], pageId),
+    ).toThrow();
+  });
+
+  it.each([
+    [undefined, undefined],
+    ['', undefined],
+    ['7', 7],
+    [3, 3],
+  ])('version %p → %p', (raw, expected) => {
+    expect(parseVersion(raw)).toBe(expected);
+  });
+
+  it.each(['-1', 'abc', 1.5])('recusa version %p', (raw) => {
+    expect(() => parseVersion(raw)).toThrow();
   });
 
   it.each([

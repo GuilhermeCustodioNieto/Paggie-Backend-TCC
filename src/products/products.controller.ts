@@ -1,4 +1,5 @@
 import {
+  Query,
   Controller,
   Get,
   Post,
@@ -16,6 +17,7 @@ import {
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { ListProductsDto } from './dto/list-products.dto';
 import {
   ApiTags,
   ApiOperation,
@@ -102,13 +104,27 @@ export class ProductsController {
 
   @Get()
   @Public()
-  @ApiOperation({ summary: 'Lista todos os produtos' })
+  @ApiOperation({
+    summary: 'Lista produtos (paginado; filtra por negócio e nome)',
+  })
   @ApiResponse({
     status: 200,
     description: 'Lista de produtos retornada com sucesso.',
   })
-  async findAll() {
-    return this.productsService.findAll();
+  async findAll(@Query() query: ListProductsDto) {
+    return this.productsService.findAll(query);
+  }
+
+  @Delete(':id/images/:imageId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove uma imagem do produto' })
+  async removeImage(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('imageId', ParseUUIDPipe) imageId: string,
+  ) {
+    await this.ownership.assert(user, 'product', id);
+    return this.productsService.removeImage(id, imageId);
   }
 
   @Get(':id')

@@ -130,7 +130,15 @@ describe('Segurança — dono do recurso', () => {
       await expectOwnerOnly('patch', (id) => `/site/${id}`, site.id, session, {
         type: 'TEMPLATE',
       });
-      await t.api().get(`/site/getByName/${site.name}`).expect(200);
+      // Render público só mostra site publicado (o PATCH acima o deixou TEMPLATE).
+      await t.api().get(`/site/public/${site.slug}`).expect(404);
+      await t
+        .api()
+        .patch(`/site/${site.id}`)
+        .set(session.header)
+        .send({ type: 'PAGINA_POSTADA' })
+        .expect(200);
+      await t.api().get(`/site/public/${site.slug}`).expect(200);
     });
 
     it('páginas: rascunhos não são públicos e só o dono lista/edita', async () => {

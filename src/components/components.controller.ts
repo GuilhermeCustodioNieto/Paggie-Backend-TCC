@@ -24,7 +24,11 @@ import {
 import { Component } from './entities/component.entity';
 import { Roles } from 'src/config/security/roles.decorator';
 import { imageUploadOptions } from 'src/config/security/upload.options';
-import { parseComponent, parseComponents } from './dto/parse-components';
+import {
+  parseComponent,
+  parseComponents,
+  parseVersion,
+} from './dto/parse-components';
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 
 import { CurrentUser } from 'src/config/security/current-user.decorator';
@@ -47,13 +51,18 @@ export class ComponentsController {
       type: 'object',
       properties: {
         components: { type: 'string', description: 'JSON array de components' },
+        version: {
+          type: 'integer',
+          description:
+            'Versão da página lida pelo editor; se outra sessão salvou antes, responde 409',
+        },
       },
     },
   })
   async bulk(
     @CurrentUser() user: AuthUser,
     @Param('pageId', ParseUUIDPipe) pageId: string,
-    @Body() body: { components?: unknown },
+    @Body() body: { components?: unknown; version?: unknown },
     @UploadedFiles() files: Express.Multer.File[],
   ) {
     await this.ownership.assert(user, 'page', pageId);
@@ -63,7 +72,12 @@ export class ComponentsController {
       pageId,
     );
 
-    return this.componentsService.bulkCreateOrUpdate(components, pageId, files);
+    return this.componentsService.bulkCreateOrUpdate(
+      components,
+      pageId,
+      files,
+      parseVersion(body.version),
+    );
   }
 
   @Post('upsert')

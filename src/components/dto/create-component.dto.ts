@@ -37,9 +37,11 @@ export class ComponentDataInputDto {
   @IsUUID('all', { each: true })
   productIds?: string[];
 
+  /** Campo do multipart com a imagem deste componente (ex.: `file_3`). */
   @IsOptional()
   @IsString()
-  imageBase64?: string;
+  @Matches(/^file_\d{1,4}$/, { message: 'imageField inválido' })
+  imageField?: string;
 }
 
 export class CreateComponentDto {

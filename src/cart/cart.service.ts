@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { CreateCartDto } from './dto/create-cart.dto';
 import { UpdateCartDto } from './dto/update-cart.dto';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -91,11 +91,15 @@ export class CartService {
         name: it.product?.name,
         description: it.product?.description,
         price: Number(it.product?.price ?? it.unitPrice),
-        images:
-          it.product?.images?.map((img) => img.imageData.toString('base64')) ??
-          [],
-        business: it.product?.business,
-        phone: it.product.business.seller.user.phone,
+        images: [...(it.product?.images ?? [])]
+          .sort((a, b) => a.position - b.position)
+          .map((img) => img.url),
+        business: {
+          id: it.product.business.id,
+          name: it.product.business.name,
+          logoUrl: it.product.business.logoUrl,
+        },
+        phone: it.product.business.seller?.user?.phone ?? null,
       },
       quantity: it.quantity,
       unitPrice: Number(it.unitPrice),

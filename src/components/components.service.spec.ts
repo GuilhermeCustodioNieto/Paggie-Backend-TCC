@@ -19,15 +19,26 @@ const dto = (id: string, extra: Partial<CreateComponentDto> = {}) =>
     ...extra,
   }) as CreateComponentDto;
 
-function setup() {
+function setup(
+  page: { id: string; version: number } | null = { id: pageId, version: 3 },
+) {
   const txRepo = {
     delete: jest.fn().mockResolvedValue({}),
     upsert: jest.fn().mockResolvedValue({}),
   };
+  const tx = {
+    getRepository: () => txRepo,
+    findOne: jest.fn().mockResolvedValue(page),
+    find: jest
+      .fn()
+      .mockResolvedValue([{ data: { imageKey: 'images/component/old.webp' } }]),
+    update: jest.fn().mockResolvedValue({}),
+    save: jest.fn(),
+    create: jest.fn((_e: unknown, v: object) => v),
+    findBy: jest.fn().mockResolvedValue([]),
+  };
   const manager = {
-    transaction: jest.fn((work: (m: unknown) => Promise<unknown>) =>
-      work({ getRepository: () => txRepo }),
-    ),
+    transaction: jest.fn((work: (m: unknown) => Promise<unknown>) => work(tx)),
     getRepository: jest.fn(),
   };
   const componentRepository = {
@@ -36,11 +47,16 @@ function setup() {
     findOne: jest.fn(),
   };
   const componentDataRepository = { create: jest.fn(), save: jest.fn() };
+  const images = {
+    upload: jest.fn().mockResolvedValue('images/component/new.webp'),
+    remove: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new ComponentsService(
     componentRepository as never,
     componentDataRepository as never,
+    images as never,
   );
-  return { service, txRepo, manager, componentRepository };
+  return { service, txRepo, manager, componentRepository, tx, images };
 }
 
 describe('ComponentsService.bulkCreateOrUpdate', () => {
@@ -96,6 +112,82 @@ describe('ComponentsService.bulkCreateOrUpdate', () => {
     expect(componentRepository).not.toHaveProperty('query');
     const [rows] = txRepo.upsert.mock.calls[0] as [Partial<Component>[]];
     expect(rows[0].componentName).toBe(payload);
+  });
+});
+
+describe('ComponentsService.bulkCreateOrUpdate — concorrência e imagens [B13]', () => {
+  it('incrementa e devolve a versão da página', async () => {
+    const { service, tx } = setup();
+
+    const result = await service.bulkCreateOrUpdate([dto('a')], pageId, [], 3);
+
+    expect(result.version).toBe(4);
+    expect(tx.update).toHaveBeenCalledWith(expect.anything(), pageId, {
+      version: 4,
+    });
+  });
+
+  it('versão desatualizada → 409 sem gravar nada', async () => {
+    const { service, txRepo } = setup();
+
+    await expect(
+      service.bulkCreateOrUpdate([dto('a')], pageId, [], 2),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(txRepo.delete).not.toHaveBeenCalled();
+    expect(txRepo.upsert).not.toHaveBeenCalled();
+  });
+
+  it('sem versão no payload não checa (compatibilidade)', async () => {
+    const { service } = setup();
+    await expect(
+      service.bulkCreateOrUpdate([dto('a')], pageId),
+    ).resolves.toMatchObject({ version: 4 });
+  });
+
+  it('página inexistente → 404', async () => {
+    const { service } = setup(null);
+    await expect(service.bulkCreateOrUpdate([], pageId)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('sobe a imagem do campo file_<i>, grava a chave e apaga a dos removidos', async () => {
+    const { service, images, tx } = setup();
+    const file = {
+      fieldname: 'file_0',
+      buffer: Buffer.from('img'),
+    } as Express.Multer.File;
+
+    await service.bulkCreateOrUpdate(
+      [dto('a', { data: { type: 'image' } })],
+      pageId,
+      [file],
+    );
+
+    expect(images.upload).toHaveBeenCalledWith('component', file.buffer);
+    expect(tx.save).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ imageKey: 'images/component/new.webp' }),
+    );
+    expect(images.remove).toHaveBeenCalledWith('images/component/old.webp');
+  });
+
+  it('se a transação falha, apaga a imagem recém-enviada', async () => {
+    const { service, images } = setup();
+    const file = {
+      fieldname: 'file_0',
+      buffer: Buffer.from('img'),
+    } as Express.Multer.File;
+
+    await expect(
+      service.bulkCreateOrUpdate(
+        [dto('a', { data: { type: 'image' } })],
+        pageId,
+        [file],
+        1,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(images.remove).toHaveBeenCalledWith('images/component/new.webp');
   });
 });
 

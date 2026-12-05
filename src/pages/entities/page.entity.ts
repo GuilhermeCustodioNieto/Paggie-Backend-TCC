@@ -41,6 +41,10 @@ export class Page {
   })
   type: TypePage;
 
+  /** Incrementada a cada save do editor (controle de concorrência) [B13]. */
+  @Column({ type: 'int', default: 0 })
+  version: number;
+
   @Index()
   @ManyToOne(() => Site, (site) => site.pages, { onDelete: 'CASCADE' })
   site: Site;

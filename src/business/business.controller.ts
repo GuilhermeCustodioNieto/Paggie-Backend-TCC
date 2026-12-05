@@ -16,6 +16,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { SearchBusinessDto } from './dto/search-business.dto';
 import { BusinessService } from './business.service';
 import { CreateBusinessDto } from './dto/create-business.dto';
 import { UpdateBusinessDto } from './dto/update-business.dto';
@@ -179,18 +180,8 @@ export class BusinessController {
     description: 'Resultado da busca filtrada.',
     type: [Business],
   })
-  async search(@Query() filters: any) {
-    const parsedFilters = {
-      categories: filters.categories
-        ? Array.isArray(filters.categories)
-          ? filters.categories
-          : filters.categories.split(',')
-        : [],
-      gender: filters.gender || null,
-      search: filters.search || null,
-    };
-
-    return await this.businessService.search(parsedFilters);
+  async search(@Query() filters: SearchBusinessDto) {
+    return await this.businessService.search(filters);
   }
 
   @Get('/sellers-business/:id')

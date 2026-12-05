@@ -110,7 +110,7 @@ describe('validateEnv — banco PostgreSQL', () => {
     expect(() => validateEnv({ ...validEnv, DATABASE_URL: url })).toThrow(
       expect.objectContaining({
         message: expect.not.stringContaining('senha-do-banco') as string,
-      }),
+      }) as Error,
     );
   });
 

@@ -17,7 +17,7 @@ import { AddressService } from './address.service';
 import { Cart } from 'src/cart/entities/cart.entity';
 import { AccessLevel } from 'src/access-level/entities/access-level.entity';
 import { Seller } from 'src/seller/entities/seller.entity';
-import sharp from 'sharp';
+import { ImageService } from '../storage/image.service';
 import { PublicUser, toPublicUser } from './user.presenter';
 import { EmailVerificationService } from 'src/email/verification/email-verification.service';
 
@@ -42,6 +42,7 @@ export class UserService {
     private readonly passwords: PasswordService,
     private readonly emailVerification: EmailVerificationService,
     private readonly addressService: AddressService,
+    private readonly images: ImageService,
   ) {}
 
   // --- SIGN UP ---
@@ -289,15 +290,18 @@ export class UserService {
     image: Express.Multer.File,
   ): Promise<PublicUser> {
     if (!image) throw new BadRequestException('Imagem é obrigatória');
-    const exists = await this.userRepository.exists({ where: { id } });
-    if (!exists) throw new NotFoundException('Usuário não encontrado');
+    const user = await this.userRepository.findOne({
+      where: { id },
+      select: { id: true, profilePictureKey: true },
+    });
+    if (!user) throw new NotFoundException('Usuário não encontrado');
 
-    const jpegBuffer = await sharp(image.buffer)
-      .resize({ width: 200 })
-      .jpeg({ quality: 100 })
-      .toBuffer();
-
-    await this.userRepository.update(id, { profilePicture: jpegBuffer });
+    const key = await this.images.replace(
+      'avatar',
+      image.buffer,
+      user.profilePictureKey,
+    );
+    await this.userRepository.update(id, { profilePictureKey: key });
     return this.findOne(id);
   }
 }

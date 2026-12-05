@@ -9,9 +9,8 @@ import { Repository, In } from 'typeorm';
 import { Component } from 'src/components/entities/component.entity';
 import { CreateComponentDataDto } from './dto/create-component-data.dto';
 import { UpdateComponentDataDto } from './dto/update-component-data.dto';
-import { Express } from 'express';
-import sharp from 'sharp';
 import { Product } from 'src/products/entities/product.entity';
+import { ImageService } from '../storage/image.service';
 
 @Injectable()
 export class ComponentDataService {
@@ -24,6 +23,8 @@ export class ComponentDataService {
 
     @InjectRepository(Product)
     private readonly productRepository: Repository<Product>,
+
+    private readonly images: ImageService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -45,29 +46,19 @@ export class ComponentDataService {
     if (productIds.length && products.length !== productIds.length)
       throw new NotFoundException('Um ou mais produtos não foram encontrados');
 
-    let imageBuffer: Buffer | null = null;
-
-    // 🔥 Se o usuário enviou imagem no momento da criação
-    if (file) {
-      imageBuffer = await sharp(file.buffer)
-        .resize({ width: 600 })
-        .jpeg({ quality: 80 })
-        .toBuffer();
-    }
+    const imageKey = file
+      ? await this.images.upload('component', file.buffer)
+      : null;
 
     const componentData = this.componentDataRepository.create({
       ...createDto,
-      image: imageBuffer ?? undefined,
+      imageKey,
       component,
       products,
     });
 
     const saved = await this.componentDataRepository.save(componentData);
-
-    return {
-      ...saved,
-      imageBase64: saved.image?.toString('base64') || null,
-    };
+    return this.findOne(saved.id);
   }
 
   // -------------------------------------------------------------------------
@@ -78,11 +69,7 @@ export class ComponentDataService {
       relations: ['component', 'products'],
     });
 
-    return data.map((item) => ({
-      ...item,
-      imageBase64: item.image?.toString('base64') || null,
-      image: undefined,
-    }));
+    return data;
   }
 
   // -------------------------------------------------------------------------
@@ -97,11 +84,7 @@ export class ComponentDataService {
     if (!componentData)
       throw new NotFoundException('Dados do componente não encontrados');
 
-    return {
-      ...componentData,
-      imageBase64: componentData.image?.toString('base64') || null,
-      image: undefined,
-    };
+    return componentData;
   }
 
   // -------------------------------------------------------------------------
@@ -133,24 +116,19 @@ export class ComponentDataService {
       componentData.products = products;
     }
 
-    // 🔥 Caso o usuário envie uma imagem no update normal
+    let obsoleteKey: string | null = null;
     if (file) {
-      const jpegBuffer = await sharp(file.buffer)
-        .resize({ width: 600 })
-        .jpeg({ quality: 80 })
-        .toBuffer();
-
-      componentData.image = jpegBuffer;
+      obsoleteKey = componentData.imageKey;
+      componentData.imageKey = await this.images.upload(
+        'component',
+        file.buffer,
+      );
     }
 
     this.componentDataRepository.merge(componentData, updateDto);
-    const updated = await this.componentDataRepository.save(componentData);
-
-    return {
-      ...updated,
-      imageBase64: updated.image?.toString('base64') || null,
-      image: undefined,
-    };
+    await this.componentDataRepository.save(componentData);
+    await this.images.remove(obsoleteKey);
+    return this.findOne(id);
   }
 
   // -------------------------------------------------------------------------
@@ -164,7 +142,9 @@ export class ComponentDataService {
     if (!componentData)
       throw new NotFoundException('Dados do componente não encontrados');
 
-    return this.componentDataRepository.delete(id);
+    const result = await this.componentDataRepository.delete(id);
+    await this.images.remove(componentData.imageKey);
+    return result;
   }
 
   // -------------------------------------------------------------------------
@@ -180,32 +160,12 @@ export class ComponentDataService {
     if (!componentData)
       throw new NotFoundException('Dados do componente não encontrados');
 
-    const jpegBuffer = await sharp(file.buffer)
-      .resize({ width: 600 })
-      .jpeg({ quality: 80 })
-      .toBuffer();
-
-    componentData.image = jpegBuffer;
-    const saved = await this.componentDataRepository.save(componentData);
-
-    return {
-      ...saved,
-      imageBase64: saved.image?.toString('base64'),
-      image: undefined,
-    };
-  }
-
-  // -------------------------------------------------------------------------
-  // GET RAW IMAGE
-  // -------------------------------------------------------------------------
-  async getImage(id: string): Promise<Buffer> {
-    const componentData = await this.componentDataRepository.findOne({
-      where: { id },
-    });
-
-    if (!componentData?.image)
-      throw new NotFoundException('Imagem não encontrada');
-
-    return componentData.image;
+    componentData.imageKey = await this.images.replace(
+      'component',
+      file.buffer,
+      componentData.imageKey,
+    );
+    await this.componentDataRepository.save(componentData);
+    return this.findOne(id);
   }
 }

@@ -1,6 +1,8 @@
 import { BusinessReport } from './../../business-report/entities/business-report.entity';
 import { Exclude } from 'class-transformer';
+import { publicUrl } from '../../storage/public-url';
 import {
+  AfterLoad,
   Column,
   Entity,
   JoinColumn,
@@ -43,11 +45,32 @@ export class User {
   @Column({ type: 'date', name: 'birth_date', nullable: true })
   birthDate: Date;
 
+  /** Legado (bytea): só lido pelo `npm run images:migrate` [B12]. */
+  @Exclude()
   @Column({
     type: 'bytea',
     nullable: true,
+    select: false,
+    name: 'profilePicture',
   })
   profilePicture?: Buffer;
+
+  /** Chave da foto no storage; a URL sai em `profilePictureUrl`. */
+  @Exclude()
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    name: 'profile_picture_key',
+  })
+  profilePictureKey: string | null;
+
+  profilePictureUrl: string | null;
+
+  @AfterLoad()
+  protected exposeImageUrls(): void {
+    this.profilePictureUrl = publicUrl(this.profilePictureKey);
+  }
 
   @Column({
     type: 'varchar',

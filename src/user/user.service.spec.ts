@@ -19,6 +19,7 @@ describe('UserService.update', () => {
       unused,
       unused,
       unused,
+      unused,
     );
     return { service, userRepository };
   }
