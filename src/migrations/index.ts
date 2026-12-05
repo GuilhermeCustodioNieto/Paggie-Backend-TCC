@@ -3,6 +3,7 @@ import { CheckoutAndPayments1796503970152 } from './1796503970152-CheckoutAndPay
 import { ImageStorageAndSiteSlug1796505177477 } from './1796505177477-ImageStorageAndSiteSlug';
 import { OrderShipping1796511459431 } from './1796511459431-OrderShipping';
 import { ModerationAndFavorites1796512086672 } from './1796512086672-ModerationAndFavorites';
+import { Chat1796513068616 } from './1796513068616-Chat';
 
 /**
  * Lista explícita (e ordenada) das migrations. Ao gerar uma nova, adicione-a
@@ -15,4 +16,5 @@ export const MIGRATIONS: Function[] = [
   ImageStorageAndSiteSlug1796505177477,
   OrderShipping1796511459431,
   ModerationAndFavorites1796512086672,
+  Chat1796513068616,
 ];

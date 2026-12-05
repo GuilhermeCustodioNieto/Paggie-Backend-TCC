@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import helmet from 'helmet';
 import { buildCorsOptions } from './cors';
+import { CorsIoAdapter } from './ws-adapter';
 import { HttpExceptionFilter } from './exceptions-filters/http-exception.filter';
 
 export const API_PREFIX = 'api';
@@ -35,9 +36,9 @@ export function configureApp(app: INestApplication): INestApplication {
 
   app.setGlobalPrefix(API_PREFIX);
 
-  app.enableCors(
-    buildCorsOptions(app.get(ConfigService).get<string>('CORS_ORIGINS')),
-  );
+  const corsOrigins = app.get(ConfigService).get<string>('CORS_ORIGINS');
+  app.enableCors(buildCorsOptions(corsOrigins));
+  app.useWebSocketAdapter(new CorsIoAdapter(app, corsOrigins));
 
   return app;
 }

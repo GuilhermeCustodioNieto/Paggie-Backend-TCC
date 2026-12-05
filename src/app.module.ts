@@ -42,6 +42,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { StorageModule } from './storage/storage.module';
 import { HealthModule } from './health/health.module';
 import { ModerationModule } from './moderation/moderation.module';
+import { ChatModule } from './chat/chat.module';
 import { CacheModule } from './cache/cache.module';
 import { RedisThrottlerStorage } from './cache/redis-throttler.storage';
 import { RequestLoggerMiddleware } from './config/observability/request-logger.middleware';
@@ -53,6 +54,7 @@ import { RequestLoggerMiddleware } from './config/observability/request-logger.m
     StorageModule,
     HealthModule,
     ModerationModule,
+    ChatModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
