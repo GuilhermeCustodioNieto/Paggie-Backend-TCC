@@ -8,9 +8,11 @@ import {
   Delete,
   UseFilters,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { ProductReviewsService } from './product-reviews.service';
 import { CreateProductReviewDto } from './dto/create-product-review.dto';
+import { ListProductReviewsDto } from './dto/list-product-reviews.dto';
 import { UpdateProductReviewDto } from './dto/update-product-review.dto';
 import {
   ApiTags,
@@ -55,13 +57,11 @@ export class ProductReviewsController {
   @Get()
   @UseFilters(new HttpExceptionFilter())
   @Public()
-  @ApiOperation({ summary: 'Lista todas as avaliações de produtos' })
-  @ApiResponse({
-    status: 200,
-    description: 'Lista de avaliações retornada com sucesso.',
+  @ApiOperation({
+    summary: 'Avaliações de um produto (paginadas, com a média)',
   })
-  findAll() {
-    return this.productReviewsService.findAll();
+  findAll(@Query() query: ListProductReviewsDto) {
+    return this.productReviewsService.listByProduct(query);
   }
 
   @Get(':id')

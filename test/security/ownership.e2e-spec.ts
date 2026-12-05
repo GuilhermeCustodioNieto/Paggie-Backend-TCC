@@ -128,9 +128,9 @@ describe('Segurança — dono do recurso', () => {
       const { session, site } = await sellerWithStore();
       await expectOwnerOnly('get', (id) => `/site/${id}`, site.id, session);
       await expectOwnerOnly('patch', (id) => `/site/${id}`, site.id, session, {
-        type: 'TEMPLATE',
+        type: 'RASCUNHO',
       });
-      // Render público só mostra site publicado (o PATCH acima o deixou TEMPLATE).
+      // Render público só mostra site publicado (o PATCH acima o deixou rascunho).
       await t.api().get(`/site/public/${site.slug}`).expect(404);
       await t
         .api()

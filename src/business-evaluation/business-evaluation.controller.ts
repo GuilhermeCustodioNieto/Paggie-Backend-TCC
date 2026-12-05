@@ -10,9 +10,11 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { BusinessEvaluationService } from './business-evaluation.service';
 import { CreateBusinessEvaluationDto } from './dto/create-business-evaluation.dto';
+import { ListBusinessEvaluationsDto } from './dto/list-business-evaluations.dto';
 import { UpdateBusinessEvaluationDto } from './dto/update-business-evaluation.dto';
 import {
   ApiTags,
@@ -28,6 +30,7 @@ import { BusinessEvaluation } from './entities/business-evaluation.entity';
 import { CurrentUser } from 'src/config/security/current-user.decorator';
 import type { AuthUser } from 'src/config/security/auth-user';
 import { OwnershipService } from 'src/config/security/ownership.service';
+import { Public } from 'src/config/security/public.decorator';
 @ApiTags('Avaliações de Negócios')
 @ApiBearerAuth('access-token')
 @Controller('business-evaluation')
@@ -54,21 +57,19 @@ export class BusinessEvaluationController {
     @Body() createBusinessEvaluationDto: CreateBusinessEvaluationDto,
   ) {
     // Quem avalia é sempre o usuário do token [S12].
-    createBusinessEvaluationDto.valuerId = userId;
-    return await this.businessEvaluationService.create(
-      createBusinessEvaluationDto,
-    );
+    return await this.businessEvaluationService.create({
+      ...createBusinessEvaluationDto,
+      valuerId: userId,
+    });
   }
 
   @Get()
-  @ApiOperation({ summary: 'Lista todas as avaliações de negócios' })
-  @ApiResponse({
-    status: 200,
-    description: 'Lista de avaliações retornada com sucesso.',
-    type: [BusinessEvaluation],
+  @Public()
+  @ApiOperation({
+    summary: 'Avaliações de uma loja (paginadas, sem dados pessoais)',
   })
-  async findAll() {
-    return await this.businessEvaluationService.findAll();
+  findAll(@Query() query: ListBusinessEvaluationsDto) {
+    return this.businessEvaluationService.listByBusiness(query);
   }
 
   @Get(':id')
@@ -100,9 +101,7 @@ export class BusinessEvaluationController {
     @Body() updateBusinessEvaluationDto: UpdateBusinessEvaluationDto,
   ) {
     await this.ownership.assert(user, 'businessEvaluation', id);
-    // Autor e negócio da avaliação não mudam.
-    delete updateBusinessEvaluationDto.valuerId;
-    delete updateBusinessEvaluationDto.businessId;
+    // Autor e negócio não estão no DTO de atualização (whitelist).
     return await this.businessEvaluationService.update(
       id,
       updateBusinessEvaluationDto,

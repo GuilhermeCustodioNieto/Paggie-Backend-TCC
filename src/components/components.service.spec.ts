@@ -56,6 +56,7 @@ function setup(
     componentDataRepository as never,
     images as never,
     { siteOfPage: jest.fn() } as never,
+    { assertComponents: jest.fn() } as never,
   );
   return { service, txRepo, manager, componentRepository, tx, images };
 }

@@ -1,6 +1,7 @@
 import {
   ArgumentsHost,
   BadRequestException,
+  ConflictException,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
@@ -33,6 +34,24 @@ describe('HttpExceptionFilter', () => {
 
     expect(code).toBe(404);
     expect(body).toMatchObject({ statusCode: 404, message: 'Não achei' });
+  });
+
+  it('repassa só os campos extras conhecidos (code, currentVersion, limits)', () => {
+    const { body } = run(
+      new ConflictException({
+        message: 'Página alterada',
+        currentVersion: 4,
+        code: 'STALE',
+        internal: 'não vaza',
+      }),
+    );
+
+    expect(body).toMatchObject({
+      message: 'Página alterada',
+      currentVersion: 4,
+      code: 'STALE',
+    });
+    expect(body).not.toHaveProperty('internal');
   });
 
   it('violação de unicidade do PostgreSQL (23505) vira 409', () => {

@@ -245,20 +245,26 @@ export class SiteService {
     );
   }
 
+  /** Pré-visualização de template para vendedores (sem cache, sem status do negócio). */
+  renderTemplate(templateId: string, pageSlug?: string): Promise<PublicPage> {
+    return this.queryPublic(templateId, pageSlug, TypeSite.TEMPLATE);
+  }
+
   private async queryPublic(
     siteId: string,
     pageSlug?: string,
+    type: TypeSite = TypeSite.POSTED_PAGE,
   ): Promise<PublicPage> {
     // find (sem LIMIT) evita o "SELECT DISTINCT" extra que o findOne faz
     // quando há joins; páginas e componentes vêm em consultas próprias [E1.6].
     const [site] = await this.siteRepository.find({
-      where: { id: siteId, type: TypeSite.POSTED_PAGE },
+      where: { id: siteId, type },
       relations: { index: true, business: { address: true, categories: true } },
     });
     if (
       !site ||
-      site.business.status === Status.BLOCKED ||
-      site.business.status === Status.INACTIVE
+      // Só loja aprovada (ACTIVE) é pública — igual à vitrine.
+      (type === TypeSite.POSTED_PAGE && site.business.status !== Status.ACTIVE)
     ) {
       throw new NotFoundException('Site não encontrado');
     }

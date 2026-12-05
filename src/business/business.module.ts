@@ -1,3 +1,4 @@
+import { DashboardService } from './dashboard.service';
 import { forwardRef, Module } from '@nestjs/common';
 import { BusinessService } from './business.service';
 import { BusinessController } from './business.controller';
@@ -11,6 +12,9 @@ import { Site } from 'src/site/entities/site.entity';
 import { Page } from 'src/pages/entities/page.entity';
 import { Product } from 'src/products/entities/product.entity';
 import { SiteModule } from '../site/site.module';
+import { FavoriteBusiness } from './favorites/favorite-business.entity';
+import { FavoritesController } from './favorites/favorites.controller';
+import { FavoritesService } from './favorites/favorites.service';
 
 @Module({
   imports: [
@@ -22,13 +26,14 @@ import { SiteModule } from '../site/site.module';
       Site,
       Page,
       Product,
+      FavoriteBusiness,
     ]),
     forwardRef(() => AddressModule),
     forwardRef(() => Seller),
     forwardRef(() => Category),
     SiteModule,
   ],
-  controllers: [BusinessController],
-  providers: [BusinessService],
+  controllers: [BusinessController, FavoritesController],
+  providers: [BusinessService, FavoritesService, DashboardService],
 })
 export class BusinessModule {}

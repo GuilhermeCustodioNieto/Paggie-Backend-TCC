@@ -1,42 +1,33 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
 import {
-  IsNotEmpty,
+  IsInt,
   IsOptional,
-  IsNumber,
   IsString,
   IsUUID,
+  Length,
+  Max,
+  Min,
 } from 'class-validator';
 
 export class CreateBusinessEvaluationDto {
-  @ApiProperty({
-    description: 'Preenchido pelo servidor com o usuário do token',
-    example: '1a2b3c4d-5678-90ab-cdef-1234567890ab',
-  })
+  /** Preenchido pelo servidor com o usuário do token. */
+  @ApiHideProperty()
   @IsOptional()
   @IsUUID()
   valuerId?: string;
 
-  @ApiProperty({
-    description: 'ID do negócio avaliado',
-    example: 'aabbccdd-1122-3344-5566-778899aabbcc',
-  })
+  @ApiProperty({ description: 'ID do negócio avaliado' })
   @IsUUID()
-  @IsNotEmpty()
   businessId: string;
 
-  @ApiProperty({
-    description: 'Descrição da avaliação feita pelo usuário',
-    example: 'Atendimento rápido e funcionários simpáticos.',
-  })
+  @ApiProperty({ example: 'Atendimento rápido e simpático.' })
   @IsString()
-  @IsNotEmpty()
+  @Length(3, 1000)
   description: string;
 
-  @ApiProperty({
-    description: 'Nota atribuída ao negócio (ex: 1 a 5)',
-    example: 5,
-  })
-  @IsNumber()
-  @IsNotEmpty()
+  @ApiProperty({ example: 5, minimum: 1, maximum: 5 })
+  @IsInt()
+  @Min(1)
+  @Max(5)
   note: number;
 }

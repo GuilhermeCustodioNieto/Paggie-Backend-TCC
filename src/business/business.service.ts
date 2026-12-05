@@ -261,6 +261,25 @@ export class BusinessService {
     );
   }
 
+  /** Lojas públicas na ordem dos IDs pedidos; as não públicas são omitidas. */
+  async publicByIds(ids: string[]): Promise<PublicBusiness[]> {
+    if (ids.length === 0) return [];
+    const entities = await this.businessRepository.find({
+      where: {
+        id: In(ids),
+        status: Status.ACTIVE,
+        site: { type: TypeSite.POSTED_PAGE },
+      },
+      relations: { site: true, address: true, categories: true },
+    });
+    const byId = new Map(entities.map((e) => [e.id, e]));
+    const ratings = await this.ratingsOf(ids);
+    return ids
+      .map((id) => byId.get(id))
+      .filter((b): b is Business => Boolean(b))
+      .map((b) => toPublicBusiness(b, ratings.get(b.id)));
+  }
+
   /** Média e quantidade de avaliações, numa consulta agrupada (sem N+1). */
   private async ratingsOf(
     ids: string[],

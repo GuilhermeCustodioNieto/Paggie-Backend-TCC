@@ -40,6 +40,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string = INTERNAL_ERROR_MESSAGE;
+    let details: Record<string, unknown> = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -49,6 +50,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else if (typeof res === 'object' && res !== null && 'message' in res) {
         const m = (res as { message: unknown }).message;
         message = Array.isArray(m) ? m.join(', ') : String(m);
+        details = pickDetails(res as Record<string, unknown>);
       }
     } else {
       const code =
@@ -73,6 +75,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: request.url,
       message,
+      ...details,
     });
   }
+}
+
+/**
+ * Campos extras que o front usa (só de HttpException lançada pela própria
+ * API, nunca de erro do banco): código de negócio, versão atual da página
+ * no conflito do editor e limites do plano.
+ */
+const DETAIL_FIELDS = ['code', 'currentVersion', 'limits'] as const;
+
+function pickDetails(res: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    DETAIL_FIELDS.filter((k) => res[k] !== undefined).map((k) => [k, res[k]]),
+  );
 }

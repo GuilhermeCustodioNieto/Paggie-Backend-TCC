@@ -1,3 +1,4 @@
+import { DashboardQueryDto, DashboardService } from './dashboard.service';
 import {
   Controller,
   Get,
@@ -48,6 +49,7 @@ export class BusinessController {
   constructor(
     private readonly businessService: BusinessService,
     private readonly ownership: OwnershipService,
+    private readonly dashboardService: DashboardService,
   ) {}
 
   @Post()
@@ -180,6 +182,18 @@ export class BusinessController {
   ) {
     await this.ownership.assert(user, 'business', id);
     return this.businessService.findOne(id);
+  }
+
+  @Get(':id/dashboard')
+  @Roles('SELLER', 'ADMIN')
+  @ApiOperation({ summary: 'Métricas do painel do vendedor' })
+  async dashboard(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: DashboardQueryDto,
+  ) {
+    await this.ownership.assert(user, 'business', id);
+    return this.dashboardService.forBusiness(id, query.days);
   }
 
   @Get(':id')

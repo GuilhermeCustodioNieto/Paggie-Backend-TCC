@@ -73,6 +73,29 @@ export class Order {
   @JoinColumn()
   address: Address;
 
+  /** Código de rastreio, obrigatório para marcar como enviado [B09]. */
+  @Column({
+    name: 'tracking_code',
+    type: 'varchar',
+    length: 60,
+    nullable: true,
+  })
+  trackingCode: string | null;
+
+  /** Transportadora / forma de entrega (Correios, motoboy, retirada...). */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  carrier: string | null;
+
+  @Column({ name: 'shipped_at', type: 'timestamptz', nullable: true })
+  shippedAt: Date | null;
+
+  /**
+   * Confirmação de entrega pelo comprador. O valor do pedido só é liberado
+   * ao vendedor depois dela [B09].
+   */
+  @Column({ name: 'delivered_at', type: 'timestamptz', nullable: true })
+  deliveredAt: Date | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

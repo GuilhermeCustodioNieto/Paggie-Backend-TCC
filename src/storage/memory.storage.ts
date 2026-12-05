@@ -14,6 +14,14 @@ export class MemoryStorage implements ObjectStorage {
     return Promise.resolve();
   }
 
+  copy(from: string, to: string): Promise<void> {
+    const object = this.objects.get(from);
+    if (!object)
+      return Promise.reject(new Error(`Objeto inexistente: ${from}`));
+    this.objects.set(to, { ...object });
+    return Promise.resolve();
+  }
+
   clear(): void {
     this.objects.clear();
   }

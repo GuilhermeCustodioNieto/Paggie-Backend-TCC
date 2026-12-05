@@ -18,6 +18,7 @@ import { Product } from '../products/entities/product.entity';
 import { Page } from '../pages/entities/page.entity';
 import { ImageService } from '../storage/image.service';
 import { ContentInvalidator } from '../cache/content-invalidator';
+import { PlanLimitsService } from '../plans/plan-limits.service';
 
 /** Relações que o editor e o render público precisam (sem blobs). */
 export const COMPONENT_RELATIONS = {
@@ -41,6 +42,7 @@ export class ComponentsService {
 
     private readonly images: ImageService,
     private readonly invalidator: ContentInvalidator,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   /** Linha da tabela a partir do DTO. O pageId vem sempre da rota/parâmetro. */
@@ -100,6 +102,7 @@ export class ComponentsService {
     files: Express.Multer.File[] = [],
     expectedVersion?: number,
   ): Promise<BulkSaveResult> {
+    await this.limits.assertComponents(pageId, components.length);
     const byField = new Map(files.map((f) => [f.fieldname, f]));
 
     // Uploads antes da transação (rede fora do lock); desfeitos se ela falhar.
@@ -223,6 +226,13 @@ export class ComponentsService {
 
   /** Cria um componente avulso (mesmas regras do save em lote). */
   async create(dto: CreateComponentDto, files: Express.Multer.File[] = []) {
+    const isNew = !(await this.componentRepository.existsBy({ id: dto.id }));
+    if (isNew) {
+      const current = await this.componentRepository.countBy({
+        pageId: dto.pageId,
+      });
+      await this.limits.assertComponents(dto.pageId, current + 1);
+    }
     const byField = new Map(files.map((f) => [f.fieldname, f]));
     await this.componentRepository.upsert(this.toRow(dto, dto.pageId), ['id']);
     if (dto.data) {

@@ -9,6 +9,7 @@ import { Site } from '../site/entities/site.entity';
 import { COMPONENT_RELATIONS } from '../components/components.service';
 import { uniqueSlug } from '../site/slug';
 import { ContentInvalidator } from '../cache/content-invalidator';
+import { PlanLimitsService } from '../plans/plan-limits.service';
 
 @Injectable()
 export class PagesService {
@@ -16,6 +17,7 @@ export class PagesService {
     @InjectRepository(Page)
     private readonly pageRepository: Repository<Page>,
     private readonly invalidator: ContentInvalidator,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   /** Slug da página único dentro do site (antes todas viravam "site.html"). */
@@ -34,6 +36,9 @@ export class PagesService {
 
   async create(createPageDto: CreatePageDto) {
     const { siteId, ...fields } = createPageDto;
+    if ((fields.type ?? TypePage.CUSTOMER_VIEW) === TypePage.CUSTOMER_VIEW) {
+      await this.limits.assertCanAddPage(siteId);
+    }
     const page = this.pageRepository.create({
       ...fields,
       // antes o siteId era ignorado e a página ficava órfã

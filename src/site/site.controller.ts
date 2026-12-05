@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Delete,
   Get,
   HttpCode,
@@ -28,6 +29,10 @@ import { CurrentUser } from '../config/security/current-user.decorator';
 import type { AuthUser } from '../config/security/auth-user';
 import { OwnershipService } from '../config/security/ownership.service';
 import { PaginationQueryDto } from '../common/pagination';
+import { TemplatesService } from './templates.service';
+import { ApplyTemplateDto } from './dto/apply-template.dto';
+import { TypeSite } from './entities/TypeSite';
+import { isAdmin } from '../config/security/auth-user';
 
 @ApiTags('Sites')
 @ApiBearerAuth('access-token')
@@ -36,6 +41,7 @@ export class SiteController {
   constructor(
     private readonly siteService: SiteService,
     private readonly ownership: OwnershipService,
+    private readonly templates: TemplatesService,
   ) {}
 
   @Post()
@@ -91,6 +97,30 @@ export class SiteController {
     return this.siteService.renderPublic(slug, pageSlug);
   }
 
+  @Get('templates')
+  @Roles('SELLER', 'ADMIN')
+  @ApiOperation({ summary: 'Catálogo de templates, com o que o plano libera' })
+  listTemplates(@CurrentUser() user: AuthUser) {
+    return this.templates.list(user.sub, isAdmin(user));
+  }
+
+  @Get('templates/:id/preview')
+  @Roles('SELLER', 'ADMIN')
+  @ApiOperation({ summary: 'Pré-visualiza a página inicial de um template' })
+  previewTemplate(@Param('id', ParseUUIDPipe) id: string) {
+    return this.siteService.renderTemplate(id);
+  }
+
+  @Get('templates/:id/preview/:pageSlug')
+  @Roles('SELLER', 'ADMIN')
+  @ApiOperation({ summary: 'Pré-visualiza uma página de um template' })
+  previewTemplatePage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('pageSlug') pageSlug: string,
+  ) {
+    return this.siteService.renderTemplate(id, pageSlug);
+  }
+
   @Get('slug-available/:slug')
   @ApiOperation({ summary: 'Confere se um endereço de site está livre' })
   slugAvailable(@Param('slug') slug: string) {
@@ -119,6 +149,22 @@ export class SiteController {
     return this.siteService.findOne(id);
   }
 
+  @Post(':id/apply-template')
+  @Roles('SELLER', 'ADMIN')
+  @ApiOperation({
+    summary: 'Substitui as páginas do site por uma cópia do template',
+  })
+  @ApiResponse({ status: 403, description: 'Template fora do plano.' })
+  async applyTemplate(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApplyTemplateDto,
+  ) {
+    await this.ownership.assert(user, 'site', id);
+    await this.templates.apply(id, dto.templateId, user.sub, isAdmin(user));
+    return this.siteService.findOne(id);
+  }
+
   @Patch(':id/slug')
   @Roles('SELLER', 'ADMIN')
   @ApiOperation({ summary: 'Troca o endereço (slug) do site' })
@@ -142,6 +188,10 @@ export class SiteController {
     @Body() updateSiteDto: UpdateSiteDto,
   ) {
     await this.ownership.assert(user, 'site', id);
+    // Só o admin transforma um site em template do catálogo.
+    if (updateSiteDto.type === TypeSite.TEMPLATE && !isAdmin(user)) {
+      throw new ForbiddenException('Só o administrador cria templates');
+    }
     return this.siteService.update(id, updateSiteDto);
   }
 

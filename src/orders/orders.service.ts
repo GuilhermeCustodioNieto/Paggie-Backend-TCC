@@ -10,6 +10,7 @@ import { ContentInvalidator } from '../cache/content-invalidator';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
+import { ShipOrderDto } from './dto/ship-order.dto';
 import { Order, OrderStatus, PaymentMethod } from './entities/order.entity';
 import { User } from '../user/entities/user.entity';
 import { Cart } from '../cart/entities/cart.entity';
@@ -291,6 +292,19 @@ export class OrdersService {
       }
 
       if (dto.status !== undefined && dto.status !== order.status) {
+        // Envio exige rastreio (POST /orders/:id/ship) e a entrega é
+        // confirmada pelo comprador (POST /orders/:id/confirm-delivery) [B09].
+        if (dto.status === OrderStatus.SHIPPED) {
+          throw new ConflictException(
+            'Para enviar, informe o código de rastreio (POST /orders/:id/ship)',
+          );
+        }
+        if (
+          dto.status === OrderStatus.DELIVERED &&
+          !(actor && isAdmin(actor))
+        ) {
+          throw new ForbiddenException('A entrega é confirmada pelo comprador');
+        }
         assertTransition(order.status, dto.status);
         if (
           dto.status === OrderStatus.PAID &&
@@ -317,6 +331,68 @@ export class OrdersService {
     const updated = await this.findOne(id);
     if (restocked) await this.stockChanged([updated.business.id]);
     return updated;
+  }
+
+  /** Vendedor envia: só pedido pago, com código de rastreio [B09]. */
+  async ship(id: string, dto: ShipOrderDto): Promise<Order> {
+    await this.dataSource.transaction(async (manager) => {
+      const order = await manager.findOne(Order, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) throw new NotFoundException('Pedido não encontrado');
+      // Reenviar com o pedido já enviado só corrige o rastreio.
+      if (order.status !== OrderStatus.SHIPPED) {
+        assertTransition(order.status, OrderStatus.SHIPPED);
+      }
+      await manager.update(Order, id, {
+        status: OrderStatus.SHIPPED,
+        trackingCode: dto.trackingCode.trim(),
+        carrier: dto.carrier?.trim() ?? null,
+        shippedAt: order.shippedAt ?? new Date(),
+      });
+    });
+    return this.findOne(id);
+  }
+
+  /** Comprador confirma o recebimento; libera o valor ao vendedor [B09]. */
+  async confirmDelivery(id: string): Promise<Order> {
+    await this.dataSource.transaction(async (manager) => {
+      const order = await manager.findOne(Order, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) throw new NotFoundException('Pedido não encontrado');
+      assertTransition(order.status, OrderStatus.DELIVERED);
+      await manager.update(Order, id, {
+        status: OrderStatus.DELIVERED,
+        deliveredAt: new Date(),
+      });
+    });
+    return this.findOne(id);
+  }
+
+  /** Comprador desiste de um pedido ainda pendente (estoque volta). */
+  async cancelByBuyer(id: string): Promise<Order> {
+    let businessId: string | undefined;
+    await this.dataSource.transaction(async (manager) => {
+      const order = await manager.findOne(Order, {
+        where: { id },
+        relations: { items: true, business: true },
+        lock: { mode: 'pessimistic_write', tables: ['tb_orders'] },
+      });
+      if (!order) throw new NotFoundException('Pedido não encontrado');
+      if (order.status !== OrderStatus.PENDING) {
+        throw new ConflictException(
+          'Só pedidos pendentes podem ser cancelados pelo comprador; fale com a loja',
+        );
+      }
+      await this.restock(manager, order);
+      await manager.update(Order, id, { status: OrderStatus.CANCELLED });
+      businessId = order.business.id;
+    });
+    if (businessId) await this.stockChanged([businessId]);
+    return this.findOne(id);
   }
 
   /** Cancela o pedido devolvendo o estoque (usado também pelos pagamentos). */

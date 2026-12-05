@@ -1,6 +1,6 @@
-import { PartialType } from '@nestjs/swagger';
+import { PartialType, PickType } from '@nestjs/swagger';
 import { CreateBusinessEvaluationDto } from './create-business-evaluation.dto';
 
 export class UpdateBusinessEvaluationDto extends PartialType(
-  CreateBusinessEvaluationDto,
+  PickType(CreateBusinessEvaluationDto, ['description', 'note'] as const),
 ) {}

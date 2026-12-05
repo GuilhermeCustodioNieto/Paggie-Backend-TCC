@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateBusinessReportDto } from './dto/create-business-report.dto';
 import { UpdateBusinessReportDto } from './dto/update-business-report.dto';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -20,8 +24,9 @@ export class BusinessReportService {
       },
     });
 
+    // antes: Error comum → 500 e mensagem de "avaliação"
     if (existing) {
-      throw new Error('Usuário já avaliou este negócio.');
+      throw new ConflictException('Você já denunciou esta loja');
     }
 
     const report = this.businessReportRepository.create({

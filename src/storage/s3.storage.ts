@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -39,6 +40,19 @@ export class S3Storage implements ObjectStorage {
         ContentType: contentType,
         // Chaves são imutáveis (uuid): o navegador/CDN pode guardar para sempre.
         CacheControl: 'public, max-age=31536000, immutable',
+      }),
+    );
+  }
+
+  async copy(from: string, to: string): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: this.options.bucket,
+        CopySource: `${this.options.bucket}/${encodeURIComponent(from).replace(/%2F/g, '/')}`,
+        Key: to,
+        CacheControl: 'public, max-age=31536000, immutable',
+        MetadataDirective: 'REPLACE',
+        ContentType: 'image/webp',
       }),
     );
   }

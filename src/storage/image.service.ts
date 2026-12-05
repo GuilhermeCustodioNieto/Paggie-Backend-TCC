@@ -58,6 +58,23 @@ export class ImageService {
     return key;
   }
 
+  /**
+   * Duplica uma imagem com chave nova do mesmo tipo (pasta). Devolve null se
+   * a origem não existir mais — quem copia segue sem a imagem.
+   */
+  async duplicate(key: string | null | undefined): Promise<string | null> {
+    if (!key) return null;
+    const kind = key.split('/')[1] ?? 'component';
+    const copy = `images/${kind}/${randomUUID()}.webp`;
+    try {
+      await this.storage.copy(key, copy);
+      return copy;
+    } catch (error) {
+      this.logger.warn(`Não foi possível copiar ${key}: ${String(error)}`);
+      return null;
+    }
+  }
+
   async remove(key: string | null | undefined): Promise<void> {
     if (!key) return;
     try {

@@ -12,6 +12,7 @@ import {
 import { CheckoutResult, OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
+import { ShipOrderDto } from './dto/ship-order.dto';
 import { Order } from './entities/order.entity';
 import {
   ApiTags,
@@ -108,6 +109,41 @@ export class OrdersController {
     // Status/pagamento: vendedor do negócio ou ADMIN; o comprador não [S15].
     await this.ownership.assert(user, 'orderSeller', id);
     return this.ordersService.update(id, updateOrderDto, user);
+  }
+
+  @Post(':id/ship')
+  @ApiOperation({
+    summary: 'Vendedor marca como enviado, com código de rastreio',
+  })
+  @ApiResponse({ status: 409, description: 'Pedido não está pago.' })
+  async ship(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ShipOrderDto,
+  ): Promise<Order> {
+    await this.ownership.assert(user, 'orderSeller', id);
+    return this.ordersService.ship(id, dto);
+  }
+
+  @Post(':id/confirm-delivery')
+  @ApiOperation({ summary: 'Comprador confirma o recebimento' })
+  @ApiResponse({ status: 409, description: 'Pedido ainda não foi enviado.' })
+  async confirmDelivery(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<Order> {
+    await this.ownership.assert(user, 'order', id);
+    return this.ordersService.confirmDelivery(id);
+  }
+
+  @Post(':id/cancel')
+  @ApiOperation({ summary: 'Comprador cancela um pedido pendente' })
+  async cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<Order> {
+    await this.ownership.assert(user, 'order', id);
+    return this.ordersService.cancelByBuyer(id);
   }
 
   @Delete(':id')

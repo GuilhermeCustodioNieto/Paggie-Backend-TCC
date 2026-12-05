@@ -1,6 +1,7 @@
-import { PartialType } from '@nestjs/swagger';
+import { PartialType, PickType } from '@nestjs/swagger';
 import { CreateProductReviewDto } from './create-product-review.dto';
 
+/** Só texto e nota mudam; o item avaliado não. */
 export class UpdateProductReviewDto extends PartialType(
-  CreateProductReviewDto,
+  PickType(CreateProductReviewDto, ['description', 'rate'] as const),
 ) {}
