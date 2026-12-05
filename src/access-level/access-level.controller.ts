@@ -1,4 +1,10 @@
-import { Controller, Get, Param, UseFilters } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  UseFilters,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -58,7 +64,7 @@ export class AccessLevelController {
     status: 404,
     description: 'Nível de acesso não encontrado.',
   })
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.accessLevelService.findOne(id);
   }
 }

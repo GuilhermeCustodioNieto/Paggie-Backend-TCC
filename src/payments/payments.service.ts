@@ -176,10 +176,11 @@ export class PaymentsService {
     const remote = await this.gateway.getPayment(providerPaymentId);
     if (!remote.externalReference) return;
 
+    const refundedBusinesses: string[] = [];
     await this.dataSource.transaction(async (manager) => {
       const payments = await manager.find(Payment, {
         where: { checkoutId: remote.externalReference! },
-        relations: { order: true },
+        relations: { order: { business: true } },
         lock: { mode: 'pessimistic_write', tables: ['tb_payments'] },
       });
       if (payments.length === 0) {
@@ -212,8 +213,12 @@ export class PaymentsService {
           }
         } else if (status === PaymentStatus.REFUNDED) {
           await this.orders.cancel(manager, order.id);
+          refundedBusinesses.push(order.business.id);
         }
       }
     });
+    if (refundedBusinesses.length > 0) {
+      await this.orders.stockChanged(refundedBusinesses);
+    }
   }
 }

@@ -140,7 +140,7 @@ export class AdminController {
   @ApiParam({ name: 'id', description: 'ID do administrador', type: String })
   @ApiResponse({ status: 200, description: 'Administrador encontrado.' })
   @ApiResponse({ status: 404, description: 'Administrador não encontrado.' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.findOne(id);
   }
 
@@ -157,7 +157,10 @@ export class AdminController {
     description: 'Administrador atualizado com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Administrador não encontrado.' })
-  async update(@Param('id') id: string, @Body() dto: UpdateAdminDto) {
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateAdminDto,
+  ) {
     return this.adminService.update(id, dto);
   }
 
@@ -173,7 +176,7 @@ export class AdminController {
     description: 'Administrador removido com sucesso.',
   })
   @ApiResponse({ status: 404, description: 'Administrador não encontrado.' })
-  async remove(@Param('id') id: string) {
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.remove(id);
   }
 }

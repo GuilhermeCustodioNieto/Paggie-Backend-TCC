@@ -11,6 +11,7 @@ import { CreateComponentDataDto } from './dto/create-component-data.dto';
 import { UpdateComponentDataDto } from './dto/update-component-data.dto';
 import { Product } from 'src/products/entities/product.entity';
 import { ImageService } from '../storage/image.service';
+import { ContentInvalidator } from '../cache/content-invalidator';
 
 @Injectable()
 export class ComponentDataService {
@@ -25,6 +26,7 @@ export class ComponentDataService {
     private readonly productRepository: Repository<Product>,
 
     private readonly images: ImageService,
+    private readonly invalidator: ContentInvalidator,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -58,6 +60,7 @@ export class ComponentDataService {
     });
 
     const saved = await this.componentDataRepository.save(componentData);
+    await this.invalidator.siteOfPage(component.pageId);
     return this.findOne(saved.id);
   }
 
@@ -128,6 +131,7 @@ export class ComponentDataService {
     this.componentDataRepository.merge(componentData, updateDto);
     await this.componentDataRepository.save(componentData);
     await this.images.remove(obsoleteKey);
+    await this.invalidator.siteOfComponentData(id);
     return this.findOne(id);
   }
 
@@ -142,6 +146,7 @@ export class ComponentDataService {
     if (!componentData)
       throw new NotFoundException('Dados do componente não encontrados');
 
+    await this.invalidator.siteOfComponentData(id);
     const result = await this.componentDataRepository.delete(id);
     await this.images.remove(componentData.imageKey);
     return result;
@@ -166,6 +171,7 @@ export class ComponentDataService {
       componentData.imageKey,
     );
     await this.componentDataRepository.save(componentData);
+    await this.invalidator.siteOfComponentData(id);
     return this.findOne(id);
   }
 }

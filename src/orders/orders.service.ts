@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { ContentInvalidator } from '../cache/content-invalidator';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
@@ -52,7 +53,13 @@ export class OrdersService {
   constructor(
     @InjectRepository(Order) private readonly ordersRepo: Repository<Order>,
     @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly invalidator: ContentInvalidator,
   ) {}
+
+  /** Estoque mudou: produtos em cache dos negócios voltam a vir do banco. */
+  stockChanged(businessIds: string[]): Promise<void> {
+    return this.invalidator.products(businessIds);
+  }
 
   /**
    * Fecha o carrinho do usuário (`userId` vem do token): um pedido PENDING por
@@ -127,6 +134,7 @@ export class OrdersService {
       return orders;
     });
 
+    await this.stockChanged(created.map((o) => o.business.id));
     const orders = await Promise.all(created.map((o) => this.findOne(o.id)));
     return {
       orders,
@@ -264,6 +272,7 @@ export class OrdersService {
     dto: UpdateOrderDto,
     actor?: AuthUser,
   ): Promise<Order> {
+    let restocked = false;
     await this.dataSource.transaction(async (manager) => {
       const order = await manager.findOne(Order, {
         where: { id },
@@ -295,6 +304,7 @@ export class OrdersService {
         }
         if (dto.status === OrderStatus.CANCELLED) {
           await this.restock(manager, order);
+          restocked = true;
         }
         order.status = dto.status;
       }
@@ -304,7 +314,9 @@ export class OrdersService {
         paymentMethod: order.paymentMethod,
       });
     });
-    return this.findOne(id);
+    const updated = await this.findOne(id);
+    if (restocked) await this.stockChanged([updated.business.id]);
+    return updated;
   }
 
   /** Cancela o pedido devolvendo o estoque (usado também pelos pagamentos). */

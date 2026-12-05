@@ -23,7 +23,7 @@ const config: Config = {
   ],
   // Piso de catraca: suba ao ganhar cobertura, nunca baixe. Metas finais no ET.5.
   coverageThreshold: {
-    global: { statements: 79, branches: 64, functions: 69, lines: 79 },
+    global: { statements: 80, branches: 66, functions: 71, lines: 80 },
   },
 };
 

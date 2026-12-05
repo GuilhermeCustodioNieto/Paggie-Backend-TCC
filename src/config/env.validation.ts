@@ -198,6 +198,23 @@ export class EnvironmentVariables {
   @IsBoolean()
   STORAGE_FORCE_PATH_STYLE?: boolean;
 
+  /** Redis (cache e rate limit). Vazio = memória do processo. */
+  @IsOptional()
+  @Matches(/^rediss?:\/\/\S+$/)
+  REDIS_URL?: string;
+
+  /** false desliga o cache (medições de baseline, diagnóstico). */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  CACHE_ENABLED?: string;
+
+  /** TTL padrão do cache, em segundos. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  CACHE_TTL_SECONDS?: number;
+
   /** URL pública da API (sem /api), usada no webhook do Mercado Pago. */
   @IsOptional()
   @IsString()

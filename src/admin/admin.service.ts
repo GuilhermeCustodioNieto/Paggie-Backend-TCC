@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { CacheService } from '../cache/cache.service';
+import { CacheGroups } from '../cache/cache-keys';
 import { Repository } from 'typeorm';
 import { Admin } from './entities/admin.entity';
 import { CreateUserDto } from '../user/dto/create-user.dto';
@@ -44,6 +46,7 @@ export class AdminService implements OnApplicationBootstrap {
     @InjectRepository(Site) private readonly siteRepository: Repository<Site>,
     @InjectRepository(Business)
     private readonly businessRepository: Repository<Business>,
+    private readonly cache: CacheService,
   ) {}
 
   /**
@@ -160,21 +163,34 @@ export class AdminService implements OnApplicationBootstrap {
     return this.auth.changePassword(id, dto.password, dto.newPassword);
   }
 
-  async countData() {
-    const totalUsers = await this.userRepository.count();
-    const totalSellers = await this.sellerRepository.count();
-    const totalAdmins = await this.adminRepository.count();
-    const totalTemplates = await this.siteRepository.count({
-      where: { type: TypeSite.TEMPLATE },
-    });
-    const totalBusiness = await this.businessRepository.count();
-
-    return {
-      totalUsers,
-      totalSellers,
-      totalAdmins,
-      totalTemplates,
-      totalBusiness,
-    };
+  /** Contagens do painel: cache curto (30 s), sem invalidação. */
+  countData() {
+    return this.cache.getOrSet(
+      CacheGroups.adminStats(),
+      ['counts'],
+      30,
+      async () => {
+        const [
+          totalUsers,
+          totalSellers,
+          totalAdmins,
+          totalTemplates,
+          totalBusiness,
+        ] = await Promise.all([
+          this.userRepository.count(),
+          this.sellerRepository.count(),
+          this.adminRepository.count(),
+          this.siteRepository.count({ where: { type: TypeSite.TEMPLATE } }),
+          this.businessRepository.count(),
+        ]);
+        return {
+          totalUsers,
+          totalSellers,
+          totalAdmins,
+          totalTemplates,
+          totalBusiness,
+        };
+      },
+    );
   }
 }

@@ -26,6 +26,9 @@ import {
 } from '../common/pagination';
 import { configureSiteUrls, siteUrl } from './site-url';
 import { slugProblem, uniqueSlug } from './slug';
+import { CacheService } from '../cache/cache.service';
+import { CacheGroups } from '../cache/cache-keys';
+import { ContentInvalidator } from '../cache/content-invalidator';
 
 /** Página pronta para o render público (SSR) [F01]. */
 export interface PublicPage {
@@ -58,6 +61,9 @@ export interface PublicPage {
   updatedAt: string | null;
 }
 
+/** Render público: invalidado em toda edição; o TTL é só uma rede de segurança. */
+const RENDER_TTL = 600;
+
 const isPublicPage = (page: Page) =>
   page.type === TypePage.CUSTOMER_VIEW &&
   page.status !== StatusPage.NOT_VISIBLE;
@@ -74,7 +80,12 @@ export class SiteService {
     @InjectRepository(Page)
     private readonly pageRepository: Repository<Page>,
 
+    @InjectRepository(Component)
+    private readonly componentRepository: Repository<Component>,
+
     config: ConfigService,
+    private readonly cache: CacheService,
+    private readonly invalidator: ContentInvalidator,
   ) {
     configureSiteUrls({
       baseUrl: config.get<string>('HOST') ?? config.get<string>('SITE_HOST'),
@@ -206,13 +217,36 @@ export class SiteService {
    * `sections` e ignorava o tipo do site [B03].
    */
   async renderPublic(slug: string, pageSlug?: string): Promise<PublicPage> {
-    const site = await this.siteRepository.findOne({
-      where: { slug, type: TypeSite.POSTED_PAGE },
-      relations: {
-        index: true,
-        pages: true,
-        business: { address: true, categories: true },
-      },
+    const siteId = await this.cache.getOrSet(
+      CacheGroups.siteSlugs(),
+      [slug],
+      RENDER_TTL,
+      async () =>
+        (
+          await this.siteRepository.findOne({
+            where: { slug },
+            select: { id: true },
+          })
+        )?.id ?? null,
+    );
+    if (!siteId) throw new NotFoundException('Site não encontrado');
+    return this.cache.getOrSet(
+      CacheGroups.site(siteId),
+      ['render', pageSlug ?? ''],
+      RENDER_TTL,
+      () => this.queryPublic(siteId, pageSlug),
+    );
+  }
+
+  private async queryPublic(
+    siteId: string,
+    pageSlug?: string,
+  ): Promise<PublicPage> {
+    // find (sem LIMIT) evita o "SELECT DISTINCT" extra que o findOne faz
+    // quando há joins; páginas e componentes vêm em consultas próprias [E1.6].
+    const [site] = await this.siteRepository.find({
+      where: { id: siteId, type: TypeSite.POSTED_PAGE },
+      relations: { index: true, business: { address: true, categories: true } },
     });
     if (
       !site ||
@@ -222,15 +256,22 @@ export class SiteService {
       throw new NotFoundException('Site não encontrado');
     }
 
+    site.pages = await this.pageRepository.find({
+      where: { site: { id: site.id } },
+      select: { id: true, title: true, slug: true, status: true, type: true },
+      order: { title: 'ASC' },
+    });
     const visible = site.pages.filter(isPublicPage);
     const target = pageSlug
       ? visible.find((p) => p.slug === pageSlug)
       : (visible.find((p) => p.id === site.index?.id) ?? visible[0]);
     if (!target) throw new NotFoundException('Página não encontrada');
 
-    const page = await this.pageRepository.findOneOrFail({
-      where: { id: target.id },
-      relations: { components: COMPONENT_RELATIONS },
+    const page = target;
+    page.components = await this.componentRepository.find({
+      where: { pageId: target.id },
+      relations: COMPONENT_RELATIONS,
+      order: { y: 'ASC', x: 'ASC' },
     });
     const isIndex = (p: Page) => p.id === site.index?.id;
 
@@ -270,7 +311,16 @@ export class SiteService {
   }
 
   /** Sites publicados (para o sitemap) [E2.4]. */
-  async listPublished(): Promise<
+  listPublished(): Promise<{ slug: string; url: string; pages: string[] }[]> {
+    return this.cache.getOrSet(
+      CacheGroups.storefront(),
+      ['published-sites'],
+      RENDER_TTL,
+      () => this.queryPublished(),
+    );
+  }
+
+  private async queryPublished(): Promise<
     { slug: string; url: string; pages: string[] }[]
   > {
     const sites = await this.siteRepository.find({
@@ -309,6 +359,7 @@ export class SiteService {
       throw new ConflictException('Este endereço já está em uso');
     }
     await this.siteRepository.update(id, { slug });
+    await this.invalidator.sites([id], true);
     return this.siteRepository.findOneOrFail({ where: { id } });
   }
 
@@ -329,12 +380,15 @@ export class SiteService {
     if (!site) throw new NotFoundException('Site não encontrado');
     // O negócio do site não muda depois de criado.
     if (dto.type) await this.siteRepository.update(id, { type: dto.type });
+    await this.invalidator.sites([id]);
     return this.siteRepository.findOneOrFail({ where: { id } });
   }
 
   async remove(id: string) {
     const site = await this.siteRepository.findOne({ where: { id } });
     if (!site) throw new NotFoundException('Site não encontrado');
-    return this.siteRepository.delete(id);
+    const result = await this.siteRepository.delete(id);
+    await this.invalidator.sites([id], true);
+    return result;
   }
 }

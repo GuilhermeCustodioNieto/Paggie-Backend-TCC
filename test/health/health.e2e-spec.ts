@@ -26,6 +26,27 @@ describe('Health e observabilidade (E1.4)', () => {
     expect(res.body).toMatchObject({ status: 'degraded', fake: 'down' });
   });
 
+  it('métricas só para ADMIN, com percentis e cache', async () => {
+    await t.api().get('/health/metrics').expect(401);
+    const common = await t.auth.as('COMMON');
+    await t.api().get('/health/metrics').set(common.header).expect(403);
+    const admin = await t.auth.as('ADMIN');
+
+    const res = await t
+      .api()
+      .get('/health/metrics')
+      .set(admin.header)
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      requests: {
+        sample: expect.any(Number) as number,
+        p95: expect.any(Number) as number,
+      },
+      cache: { hitRate: expect.any(Number) as number },
+    });
+  });
+
   it('toda resposta leva x-request-id; um id válido do proxy é mantido', async () => {
     const generated = await t.api().get('/health/live');
     expect(generated.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);

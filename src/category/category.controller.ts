@@ -65,7 +65,7 @@ export class CategoryController {
     type: Category,
   })
   @ApiResponse({ status: 404, description: 'Categoria não encontrada' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return await this.categoryService.findOne(id);
   }
 

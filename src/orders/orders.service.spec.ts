@@ -23,7 +23,11 @@ describe('OrdersService — consultas', () => {
   function setup(result: unknown) {
     const qb = qbMock(result);
     const ordersRepo = { createQueryBuilder: jest.fn(() => qb) };
-    const service = new OrdersService(ordersRepo as never, {} as never);
+    const service = new OrdersService(
+      ordersRepo as never,
+      {} as never,
+      { products: jest.fn() } as never,
+    );
     return { service, qb };
   }
 
@@ -81,14 +85,20 @@ describe('OrdersService.update — transições e estoque', () => {
     const ordersRepo = {
       findOne: jest.fn().mockResolvedValue({ ...order, user: buyer }),
     };
-    const service = new OrdersService(ordersRepo as never, dataSource as never);
-    return { service, manager };
+    const invalidator = { products: jest.fn() };
+    const service = new OrdersService(
+      ordersRepo as never,
+      dataSource as never,
+      invalidator as never,
+    );
+    return { service, manager, invalidator };
   }
 
   const pending = (paymentMethod = PaymentMethod.TO_ARRANGE) => ({
     id: 'o1',
     status: OrderStatus.PENDING,
     paymentMethod,
+    business: { id: 'b1' },
     items: [{ produto: { id: 'p1' }, quantidade: 2 }],
   });
 
@@ -131,11 +141,12 @@ describe('OrdersService.update — transições e estoque', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('cancelar devolve o estoque', async () => {
-    const { service, manager } = setup(pending());
+  it('cancelar devolve o estoque e invalida o cache dos produtos', async () => {
+    const { service, manager, invalidator } = setup(pending());
 
     await service.update('o1', { status: OrderStatus.CANCELLED }, seller);
 
+    expect(invalidator.products).toHaveBeenCalledWith(['b1']);
     expect(manager.increment).toHaveBeenCalledWith(
       expect.anything(),
       { id: 'p1' },

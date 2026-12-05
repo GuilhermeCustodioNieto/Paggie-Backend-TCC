@@ -1,6 +1,7 @@
 import { Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { requestMetrics } from './request-metrics';
 
 const REQUEST_ID = /^[\w-]{8,64}$/;
 
@@ -22,6 +23,7 @@ export class RequestLoggerMiddleware implements NestMiddleware {
 
     res.on('finish', () => {
       const ms = Number(process.hrtime.bigint() - started) / 1e6;
+      requestMetrics.record(ms, res.statusCode);
       const path = (req.originalUrl ?? req.url).split('?')[0];
       const line = `${req.method} ${path} ${res.statusCode} ${ms.toFixed(1)}ms id=${id}`;
       if (res.statusCode >= 500) this.logger.error(line);

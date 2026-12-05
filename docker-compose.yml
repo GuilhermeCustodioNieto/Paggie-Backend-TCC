@@ -11,6 +11,7 @@ services:
       # Dentro da rede do compose o banco e o MinIO são serviços.
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       STORAGE_ENDPOINT: http://minio:9000
+      REDIS_URL: redis://redis:6379
     depends_on:
       postgres:
         condition: service_healthy
@@ -32,6 +33,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Cache e rate limit (E1.6). Em produção: Upstash (REDIS_URL=rediss://...).
+  redis:
+    image: redis:7-alpine
+    container_name: paggie_redis
+    restart: unless-stopped
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    command: ['redis-server', '--maxmemory', '128mb', '--maxmemory-policy', 'allkeys-lru']
 
   # Storage de imagens S3 compatível para desenvolvimento (em produção: R2).
   # Console em http://localhost:9001 (usuário/senha = STORAGE_ACCESS_KEY_ID/SECRET).

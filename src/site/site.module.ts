@@ -5,9 +5,10 @@ import { SiteController } from './site.controller';
 import { Site } from './entities/site.entity';
 import { Business } from '../business/entities/business.entity';
 import { Page } from '../pages/entities/page.entity';
+import { Component } from '../components/entities/component.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Site, Business, Page])],
+  imports: [TypeOrmModule.forFeature([Site, Business, Page, Component])],
   controllers: [SiteController],
   providers: [SiteService],
   exports: [SiteService],

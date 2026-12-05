@@ -13,7 +13,7 @@ export const SensitiveRateLimit = () =>
 /**
  * `THROTTLE_ENABLED=false` desliga o rate limit (testes de integração).
  * Lido a cada request para os testes poderem ligá-lo numa suíte específica.
- * TODO(E1.6): store no Redis para valer entre instâncias.
+ * O contador fica no Redis (RedisThrottlerStorage), valendo entre instâncias.
  */
 export const isRateLimitDisabled = () =>
   process.env.THROTTLE_ENABLED === 'false';

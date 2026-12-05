@@ -17,6 +17,7 @@ import { ComponentData } from '../component-data/entities/component-data.entity'
 import { Product } from '../products/entities/product.entity';
 import { Page } from '../pages/entities/page.entity';
 import { ImageService } from '../storage/image.service';
+import { ContentInvalidator } from '../cache/content-invalidator';
 
 /** Relações que o editor e o render público precisam (sem blobs). */
 export const COMPONENT_RELATIONS = {
@@ -39,6 +40,7 @@ export class ComponentsService {
     private readonly componentDataRepository: Repository<ComponentData>,
 
     private readonly images: ImageService,
+    private readonly invalidator: ContentInvalidator,
   ) {}
 
   /** Linha da tabela a partir do DTO. O pageId vem sempre da rota/parâmetro. */
@@ -173,6 +175,7 @@ export class ComponentsService {
     }
 
     for (const key of obsoleteKeys) await this.images.remove(key);
+    await this.invalidator.siteOfPage(pageId);
 
     return {
       version,
@@ -232,6 +235,7 @@ export class ComponentsService {
       );
       if (key) await this.images.remove(previous);
     }
+    await this.invalidator.siteOfPage(dto.pageId);
     return this.findOne(dto.id);
   }
 
@@ -264,6 +268,7 @@ export class ComponentsService {
       height:
         fields.height !== undefined ? String(fields.height) : component.height,
     });
+    await this.invalidator.siteOfPage(component.pageId);
     return this.findOne(id);
   }
 
@@ -276,6 +281,7 @@ export class ComponentsService {
 
     await this.componentRepository.delete(id);
     await this.images.remove(component.data?.imageKey);
+    await this.invalidator.siteOfPage(component.pageId);
     return { message: 'Componente removido com sucesso' };
   }
 }

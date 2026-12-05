@@ -14,6 +14,7 @@ import { Seller } from 'src/seller/entities/seller.entity';
 import { Category } from 'src/category/entities/category.entity';
 import { ImageService } from '../storage/image.service';
 import { SiteService } from '../site/site.service';
+import { ContentInvalidator } from '../cache/content-invalidator';
 import { SearchBusinessDto } from './dto/search-business.dto';
 import { Page } from 'src/pages/entities/page.entity';
 import { Site } from 'src/site/entities/site.entity';
@@ -42,6 +43,7 @@ export class BusinessService {
     private readonly productRepository: Repository<Product>,
     private readonly images: ImageService,
     private readonly sites: SiteService,
+    private readonly invalidator: ContentInvalidator,
   ) {}
 
   /** ID do registro de vendedor do usuário (403 se não for vendedor). */
@@ -112,12 +114,15 @@ export class BusinessService {
       business.categories = categories;
     }
 
-    const savedBusiness = await this.businessRepository.save(business);
-
-    await this.sites.createForBusiness(savedBusiness);
-
-    const findedPage = await this.findOne(savedBusiness.id);
-    return findedPage;
+    // Negócio, site e página inicial juntos: sem negócio órfão sem site.
+    const saved = await this.businessRepository.manager.transaction(
+      async (manager) => {
+        const created = await manager.save(business);
+        await this.sites.createForBusiness(created, manager);
+        return created;
+      },
+    );
+    return this.findOne(saved.id);
   }
 
   async updateLogo(id: string, file: Express.Multer.File) {
@@ -141,6 +146,7 @@ export class BusinessService {
     const field = kind === 'logo' ? 'logoKey' : 'bannerKey';
     const key = await this.images.replace(kind, file.buffer, business[field]);
     await this.businessRepository.update(id, { [field]: key });
+    await this.invalidator.siteOfBusiness(id);
     return this.findOne(id);
   }
 
@@ -292,18 +298,46 @@ export class BusinessService {
     }
 
     this.businessRepository.merge(business, updateBusinessDto);
-    return this.businessRepository.save(business);
+    const saved = await this.businessRepository.save(business);
+    await this.invalidator.siteOfBusiness(id);
+    return saved;
   }
 
-  async remove(id: string) {
-    try {
-      const business = await this.findOne(id);
-      if (!business) throw new NotFoundException('Negócio não encontrado');
+  /**
+   * Remove o negócio; produtos, site, páginas e pedidos saem por cascata no
+   * banco. As imagens são apagadas do storage depois do commit. Antes os
+   * erros eram engolidos e a rota respondia sucesso mesmo falhando.
+   */
+  async remove(id: string): Promise<void> {
+    const business = await this.businessRepository.findOne({
+      where: { id },
+      select: { id: true, logoKey: true, bannerKey: true },
+    });
+    if (!business) throw new NotFoundException('Negócio não encontrado');
 
-      await this.productRepository.delete({ business: { id: id } });
-      return await this.businessRepository.delete(id);
-    } catch (e) {
-      console.log(e);
+    const keys = await this.businessRepository.manager.query<
+      { key: string | null }[]
+    >(
+      `SELECT i.image_key AS key FROM tb_product_images i
+         JOIN tb_products p ON p.id = i."productId" WHERE p."businessId" = $1
+       UNION ALL
+       SELECT d.image_key FROM component_data d
+         JOIN component c ON c.id = d."componentId"
+         JOIN tb_page pg ON pg.id = c."pageId"
+         JOIN tb_site s ON s.id = pg."siteId" WHERE s."businessId" = $1`,
+      [id],
+    );
+
+    await this.invalidator.siteOfBusiness(id, true);
+    await this.businessRepository.delete(id);
+    await this.invalidator.products([id]);
+
+    for (const key of [
+      business.logoKey,
+      business.bannerKey,
+      ...keys.map((k) => k.key),
+    ]) {
+      await this.images.remove(key);
     }
   }
 }

@@ -13,6 +13,24 @@ import { AuthHelper } from './auth';
 import { FakePaymentGateway } from './fake-payment-gateway';
 import { MemoryStorage } from '../../src/storage/memory.storage';
 import { OBJECT_STORAGE } from '../../src/storage/storage';
+import {
+  createRedisClient,
+  REDIS_CLIENT,
+  type RedisClient,
+} from '../../src/cache/redis';
+import { CacheService } from '../../src/cache/cache.service';
+
+/** Espera a conexão com o Redis de teste (até 3 s). */
+async function waitForRedis(redis: RedisClient | null): Promise<void> {
+  for (let i = 0; redis && !redis.isReady && i < 30; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (redis && !redis.isReady) {
+    throw new Error(
+      'Redis de teste indisponível. Rode "npm run test:infra:up".',
+    );
+  }
+}
 import { PAYMENT_GATEWAY } from '../../src/payments/gateway/payment-gateway';
 
 export interface TestApp {
@@ -23,6 +41,9 @@ export interface TestApp {
   payments: FakePaymentGateway;
   /** Storage de imagens em memória: `t.storage.objects`. */
   storage: MemoryStorage;
+  /** Cliente Redis da API (banco de teste, limpo no reset). */
+  redis: RedisClient | null;
+  cache: CacheService;
   factories: Factories;
   auth: AuthHelper;
   /** Cliente HTTP já com o prefixo `/api`: `api().get('/users')`. */
@@ -43,12 +64,26 @@ export type ApiClient = Record<Method, (path: string) => request.Test>;
  * Sobe a API completa (AppModule + configureApp, igual a produção) contra o
  * banco de teste, com e-mail em memória.
  */
-export async function createTestApp(): Promise<TestApp> {
+export interface TestAppOptions {
+  /** 'down': Redis apontando para uma porta sem servidor (teste de degradação). */
+  redis?: 'up' | 'down';
+}
+
+export async function createTestApp(
+  options: TestAppOptions = {},
+): Promise<TestApp> {
+  const redisDown = options.redis === 'down';
   const mailer = new InMemoryMailer();
   const payments = new FakePaymentGateway();
   const storage = new MemoryStorage();
 
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  let builder = Test.createTestingModule({ imports: [AppModule] });
+  if (redisDown) {
+    builder = builder
+      .overrideProvider(REDIS_CLIENT)
+      .useValue(createRedisClient('redis://127.0.0.1:1'));
+  }
+  const moduleRef = await builder
     .overrideProvider(MailerService)
     .useValue(mailer)
     .overrideProvider(PAYMENT_GATEWAY)
@@ -62,6 +97,9 @@ export async function createTestApp(): Promise<TestApp> {
   await app.init();
 
   const dataSource = app.get(DataSource);
+  const redis = app.get<RedisClient | null>(REDIS_CLIENT);
+  if (!redisDown) await waitForRedis(redis);
+  const cache = app.get(CacheService);
   const server = app.getHttpServer() as App;
 
   const api = (): ApiClient => {
@@ -86,6 +124,8 @@ export async function createTestApp(): Promise<TestApp> {
     mailer,
     payments,
     storage,
+    redis,
+    cache,
     factories,
     auth,
     api,
@@ -93,6 +133,8 @@ export async function createTestApp(): Promise<TestApp> {
       mailer.clear();
       payments.clear();
       storage.clear();
+      cache.resetStats();
+      if (redis?.isReady) await redis.flushDb();
       await resetDatabase(dataSource);
     },
     sql: <T>(text: string, params: unknown[] = []) =>

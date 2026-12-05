@@ -73,12 +73,15 @@ describe('Segurança — hardening', () => {
   });
 
   it('[S17] erro interno não expõe detalhes do banco', async () => {
-    // /plans/:id não tem ParseUUIDPipe: o valor chega ao PostgreSQL (22P02)
-    const res = await t.api().get('/plans/nao-e-uuid').expect(400);
-    expect((res.body as { message: string }).message).toBe(
-      'Identificador inválido',
-    );
-    expect(JSON.stringify(res.body)).not.toMatch(/invalid input syntax/i);
+    // Os :id têm ParseUUIDPipe; o mapeamento do 22P02 do PostgreSQL (caso
+    // algum valor escape da validação) está no spec do HttpExceptionFilter.
+    for (const path of ['/plans/nao-e-uuid', '/category/x', '/admin/x']) {
+      const admin = await t.auth.as('ADMIN');
+      const res = await t.api().get(path).set(admin.header).expect(400);
+      expect(JSON.stringify(res.body)).not.toMatch(
+        /invalid input syntax|QueryFailedError/i,
+      );
+    }
   });
 
   it('[S09] nenhuma resposta de usuário traz o hash da senha', async () => {

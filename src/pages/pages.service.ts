@@ -8,12 +8,14 @@ import { TypePage } from './entities/TypePage';
 import { Site } from '../site/entities/site.entity';
 import { COMPONENT_RELATIONS } from '../components/components.service';
 import { uniqueSlug } from '../site/slug';
+import { ContentInvalidator } from '../cache/content-invalidator';
 
 @Injectable()
 export class PagesService {
   constructor(
     @InjectRepository(Page)
     private readonly pageRepository: Repository<Page>,
+    private readonly invalidator: ContentInvalidator,
   ) {}
 
   /** Slug da página único dentro do site (antes todas viravam "site.html"). */
@@ -39,6 +41,7 @@ export class PagesService {
       slug: await this.pageSlug(siteId, fields.title),
     });
     const saved = await this.pageRepository.save(page);
+    await this.invalidator.sites([siteId]);
     return this.findOne(saved.id);
   }
 
@@ -85,12 +88,19 @@ export class PagesService {
           : await this.pageSlug(page.site.id, fields.title, page.id);
     }
     await this.pageRepository.save(page);
+    await this.invalidator.sites([page.site?.id]);
     return this.findOne(id);
   }
 
   async remove(id: string) {
-    const page = await this.pageRepository.findOne({ where: { id } });
+    const page = await this.pageRepository.findOne({
+      where: { id },
+      relations: { site: true },
+    });
     if (!page) throw new NotFoundException('Página não encontrada');
-    return this.pageRepository.remove(page);
+    const siteId = page.site?.id;
+    const removed = await this.pageRepository.remove(page);
+    await this.invalidator.sites([siteId]);
+    return removed;
   }
 }

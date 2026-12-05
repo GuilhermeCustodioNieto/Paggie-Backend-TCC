@@ -9,6 +9,9 @@ import { Business } from '../business/entities/business.entity';
 import { ProductImage } from './entities/product-images.entity';
 import { ImageService } from '../storage/image.service';
 import { paginated, Paginated, skipOf } from '../common/pagination';
+import { CacheService } from '../cache/cache.service';
+import { CacheGroups } from '../cache/cache-keys';
+import { ContentInvalidator } from '../cache/content-invalidator';
 
 /** Produto como a API devolve: imagens como URLs (capa primeiro), sem blobs [B12]. */
 export type ProductView = Omit<Product, 'images' | 'business'> & {
@@ -17,20 +20,26 @@ export type ProductView = Omit<Product, 'images' | 'business'> & {
   business: string | undefined;
 };
 
+/** Com `loadRelationIds`, `business` vem como o id (string). */
+function businessIdOf(product: Product): string | undefined {
+  const business = product.business as Business | string | undefined;
+  return typeof business === 'string' ? business : business?.id;
+}
+
 export function toProductView(product: Product): ProductView {
   const images = [...(product.images ?? [])].sort(
     (a, b) => a.position - b.position,
   );
   return {
     ...product,
-    business:
-      typeof product.business === 'string'
-        ? product.business
-        : product.business?.id,
+    business: businessIdOf(product),
     images: images.map((i) => i.url).filter((u): u is string => Boolean(u)),
     imageList: images.map((i) => ({ id: i.id, url: i.url })),
   };
 }
+
+/** Estoque muda a cada compra: TTL curto, e a compra invalida. */
+const PRODUCT_TTL = 120;
 
 @Injectable()
 export class ProductsService {
@@ -45,7 +54,17 @@ export class ProductsService {
     private readonly imageRepository: Repository<ProductImage>,
 
     private readonly images: ImageService,
+    private readonly cache: CacheService,
+    private readonly invalidator: ContentInvalidator,
   ) {}
+
+  /** Produto mudou: detalhe, listagem do negócio e sites que o exibem. */
+  private changed(productId: string, businessId: string | undefined) {
+    return Promise.all([
+      this.cache.invalidate(CacheGroups.product(productId)),
+      this.invalidator.products([businessId]),
+    ]);
+  }
 
   async create(
     createProductDto: CreateProductDto,
@@ -61,6 +80,7 @@ export class ProductsService {
       this.productRepository.create({ ...createProductDto, business }),
     );
     await this.storeImages(product, files, 0);
+    await this.changed(product.id, business.id);
     return this.findOne(product.id);
   }
 
@@ -68,6 +88,7 @@ export class ProductsService {
     const product = await this.getEntityById(productId);
     const next = product.images.length;
     await this.storeImages(product, files, next);
+    await this.changed(productId, businessIdOf(product));
     const view = await this.findOne(productId);
     return {
       ok: true,
@@ -83,6 +104,7 @@ export class ProductsService {
     if (!image) throw new NotFoundException('Imagem não encontrada');
     await this.imageRepository.delete(image.id);
     await this.images.remove(image.imageKey);
+    await this.invalidator.productsById([productId]);
   }
 
   private async storeImages(
@@ -102,7 +124,20 @@ export class ProductsService {
     }
   }
 
-  async findAll(query: ListProductsDto): Promise<Paginated<ProductView>> {
+  /** Listagem de um negócio (vitrine) vem do cache; busca global não. */
+  findAll(query: ListProductsDto): Promise<Paginated<ProductView>> {
+    if (!query.businessId) return this.queryProducts(query);
+    return this.cache.getOrSet(
+      CacheGroups.businessProducts(query.businessId),
+      ['list', query],
+      PRODUCT_TTL,
+      () => this.queryProducts(query),
+    );
+  }
+
+  private async queryProducts(
+    query: ListProductsDto,
+  ): Promise<Paginated<ProductView>> {
     const [products, total] = await this.productRepository.findAndCount({
       where: {
         ...(query.businessId ? { business: { id: query.businessId } } : {}),
@@ -117,7 +152,16 @@ export class ProductsService {
     return paginated(products.map(toProductView), total, query);
   }
 
-  async findOne(id: string): Promise<ProductView> {
+  findOne(id: string): Promise<ProductView> {
+    return this.cache.getOrSet(
+      CacheGroups.product(id),
+      ['detail'],
+      PRODUCT_TTL,
+      () => this.queryProduct(id),
+    );
+  }
+
+  private async queryProduct(id: string): Promise<ProductView> {
     const product = await this.productRepository.findOne({
       where: { id },
       relations: ['images', 'reviews'],
@@ -141,21 +185,25 @@ export class ProductsService {
     const product = await this.getEntityById(id);
     Object.assign(product, updateProductDto);
     await this.productRepository.save(product);
+    await this.changed(id, businessIdOf(product));
     return this.findOne(id);
   }
 
   async remove(id: string) {
     const product = await this.getEntityById(id);
     const keys = product.images.map((i) => i.imageKey);
+    const businessId = businessIdOf(product);
     await this.productRepository.remove(product);
     for (const key of keys) await this.images.remove(key);
+    await this.changed(id, businessId);
     return { deleted: true };
   }
 
   private async getEntityById(id: string): Promise<Product> {
     const product = await this.productRepository.findOne({
       where: { id },
-      relations: ['images'],
+      relations: { images: true },
+      loadRelationIds: { relations: ['business'] },
     });
     if (!product) throw new NotFoundException('Produto não encontrado');
     return product;

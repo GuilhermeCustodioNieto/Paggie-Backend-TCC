@@ -6,6 +6,7 @@ import {
   Patch,
   Param,
   Delete,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -59,7 +60,7 @@ export class PlansController {
   @ApiParam({ name: 'id', description: 'ID do plano' })
   @ApiResponse({ status: 200, description: 'Plano encontrado', type: Plan })
   @ApiResponse({ status: 404, description: 'Plano não encontrado' })
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.plansService.findOne(id);
   }
 
@@ -74,7 +75,10 @@ export class PlansController {
     type: Plan,
   })
   @ApiResponse({ status: 404, description: 'Plano não encontrado' })
-  update(@Param('id') id: string, @Body() updatePlanDto: UpdatePlanDto) {
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updatePlanDto: UpdatePlanDto,
+  ) {
     return this.plansService.update(id, updatePlanDto);
   }
 
@@ -84,7 +88,7 @@ export class PlansController {
   @ApiParam({ name: 'id', description: 'ID do plano' })
   @ApiResponse({ status: 200, description: 'Plano removido com sucesso' })
   @ApiResponse({ status: 404, description: 'Plano não encontrado' })
-  remove(@Param('id') id: string) {
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.plansService.remove(id);
   }
 }
