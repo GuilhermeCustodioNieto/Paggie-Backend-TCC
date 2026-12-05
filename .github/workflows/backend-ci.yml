@@ -62,6 +62,14 @@ jobs:
       - name: Testes de integração (cobertura)
         run: npm run test:e2e -- --coverage
 
+      - name: Publicar relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-backend
+          path: coverage/
+          retention-days: 14
+
       - name: Migrations em sincronia com as entidades
         env:
           DATABASE_URL: postgres://paggie:paggie_test@localhost:5432/paggie_test
