@@ -60,8 +60,8 @@ export interface PublicPage {
   /** Páginas visíveis, para o menu de navegação. */
   pages: { id: string; title: string; slug: string | null; isIndex: boolean }[];
   /**
-   * false enquanto o negócio não foi aprovado (UNDER_ANALYSIS): o site abre
-   * pelo link, mas o front marca `noindex` e ele não entra no sitemap.
+   * false na pré-visualização de template (o front marca `noindex`). Sites
+   * de loja não aprovada nem chegam aqui (404).
    */
   indexable: boolean;
   updatedAt: string | null;
@@ -319,7 +319,7 @@ export class SiteService {
         slug: p.slug,
         isIndex: isIndex(p),
       })),
-      indexable: site.business.status === Status.ACTIVE,
+      indexable: type === TypeSite.POSTED_PAGE,
       updatedAt: null,
     };
   }
