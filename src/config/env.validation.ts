@@ -8,6 +8,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -197,6 +198,19 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsBoolean()
   STORAGE_FORCE_PATH_STYLE?: boolean;
+
+  /**
+   * Revalidação ISR do front (E2.2): rota do Next que recebe as tags a
+   * regenerar e o segredo compartilhado. Opcionais, mas só juntas.
+   */
+  @IsOptional()
+  @IsUrl({ require_tld: false, require_protocol: true })
+  FRONT_REVALIDATE_URL?: string;
+
+  @ValidateIf((env: EnvironmentVariables) => Boolean(env.FRONT_REVALIDATE_URL))
+  @IsString()
+  @MinLength(16)
+  REVALIDATE_SECRET?: string;
 
   /** Redis (cache e rate limit). Vazio = memória do processo. */
   @IsOptional()

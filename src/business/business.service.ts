@@ -8,7 +8,7 @@ import { CreateBusinessDto } from './dto/create-business.dto';
 import { UpdateBusinessDto } from './dto/update-business.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Business } from './entities/business.entity';
-import { Repository } from 'typeorm';
+import { Brackets, In, Repository } from 'typeorm';
 import { Address } from 'src/user/entities/address.entity';
 import { Seller } from 'src/seller/entities/seller.entity';
 import { Category } from 'src/category/entities/category.entity';
@@ -16,12 +16,23 @@ import { ImageService } from '../storage/image.service';
 import { SiteService } from '../site/site.service';
 import { ContentInvalidator } from '../cache/content-invalidator';
 import { SearchBusinessDto } from './dto/search-business.dto';
+import { AdminBusinessQueryDto } from './dto/admin-business-query.dto';
+import { PublicBusiness, toPublicBusiness } from './storefront';
+import { CacheService } from '../cache/cache.service';
+import { CacheGroups } from '../cache/cache-keys';
+import { paginated, Paginated, skipOf } from '../common/pagination';
+import { escapeLike } from '../common/escape-like';
+import { TypeSite } from '../site/entities/TypeSite';
+import { Status } from '../user/entities/status';
 import { Page } from 'src/pages/entities/page.entity';
 import { Site } from 'src/site/entities/site.entity';
 import { ConfigService } from '@nestjs/config';
 
 import { cpf, cnpj } from 'cpf-cnpj-validator';
 import { Product } from 'src/products/entities/product.entity';
+
+/** Vitrine: invalidada por mudanças de negócio/site; TTL só como rede. */
+const STOREFRONT_TTL = 300;
 
 @Injectable()
 export class BusinessService {
@@ -44,6 +55,7 @@ export class BusinessService {
     private readonly images: ImageService,
     private readonly sites: SiteService,
     private readonly invalidator: ContentInvalidator,
+    private readonly cache: CacheService,
   ) {}
 
   /** ID do registro de vendedor do usuário (403 se não for vendedor). */
@@ -150,74 +162,173 @@ export class BusinessService {
     return this.findOne(id);
   }
 
-  async findAll() {
-    const businesses = await this.businessRepository.find({
-      relations: [
-        'seller',
-        'seller.user',
-        'address',
-        'categories',
-        'businessReports',
-        'businessEvaluations',
-        'site',
-        'site.index',
-      ],
-    });
-
-    return businesses.map((b) => {
-      return b;
-    });
+  /**
+   * Vitrine pública: só negócios ACTIVE com site publicado, paginada,
+   * filtrada e sem dados pessoais. Cacheada (grupo "storefront", invalidado
+   * por qualquer mudança de negócio/site) [E2.4, B11].
+   */
+  storefront(query: SearchBusinessDto): Promise<Paginated<PublicBusiness>> {
+    return this.cache.getOrSet(
+      CacheGroups.storefront(),
+      ['businesses', query],
+      STOREFRONT_TTL,
+      () => this.queryStorefront(query),
+    );
   }
 
-  async search(filters: SearchBusinessDto) {
-    try {
-      const query = this.businessRepository
-        .createQueryBuilder('business')
-        .leftJoinAndSelect('business.categories', 'category')
-        .leftJoinAndSelect('business.address', 'address')
-        .leftJoinAndSelect('business.seller', 'seller')
-        .leftJoinAndSelect('business.site', 'site')
-        .leftJoinAndSelect('site.index', 'index')
-        .leftJoinAndSelect('business.businessReports', 'businessReports')
-        .leftJoinAndSelect(
-          'business.businessEvaluations',
-          'businessEvaluations',
-        );
+  private async queryStorefront(
+    query: SearchBusinessDto,
+  ): Promise<Paginated<PublicBusiness>> {
+    // Só joins 1:1 (site, endereço): sem linhas duplicadas, LIMIT/OFFSET
+    // direto. Categorias entram por EXISTS no filtro e são carregadas depois.
+    const qb = this.businessRepository
+      .createQueryBuilder('business')
+      .innerJoin('business.site', 'site', 'site.type = :posted', {
+        posted: TypeSite.POSTED_PAGE,
+      })
+      .leftJoin('business.address', 'address')
+      .where('business.status = :active', { active: Status.ACTIVE });
 
-      if (filters.search) {
-        query.andWhere('business.name ILIKE :search', {
-          search: `%${filters.search}%`,
-        });
-      }
-
-      if (filters.categories && filters.categories.length > 0) {
-        query.andWhere('category.id IN (:...categories)', {
-          categories: filters.categories,
-        });
-      }
-
-      if (filters.gender && filters.gender.length > 0) {
-        const genders = filters.gender;
-
-        query.andWhere(
-          genders
-            .map((g, i) => `business.targetGender ILIKE :g${i}`)
-            .join(' OR '),
-          Object.fromEntries(genders.map((g, i) => [`g${i}`, `%"${g}"%`])),
-        );
-      }
-
-      const results = await query.getMany();
-
-      return results.map((b) => {
-        return b;
-      });
-    } catch (error) {
-      console.error('Erro na busca de negócios:', error);
-      throw new BadRequestException(
-        'Erro ao buscar negócios com os filtros fornecidos.',
+    if (query.search) {
+      qb.andWhere(
+        '(business.name ILIKE :search OR business.description ILIKE :search)',
+        { search: `%${escapeLike(query.search)}%` },
       );
     }
+    if (query.categories?.length) {
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM tb_business_categories bc
+                 WHERE bc.business_id = business.id
+                   AND bc.category_id IN (:...categories))`,
+        { categories: query.categories },
+      );
+    }
+    if (query.gender?.length) {
+      qb.andWhere(
+        new Brackets((w) =>
+          query.gender!.forEach((g, i) =>
+            w.orWhere(`business.targetGender ILIKE :g${i}`, {
+              [`g${i}`]: `%"${g}"%`,
+            }),
+          ),
+        ),
+      );
+    }
+    if (query.city) {
+      qb.andWhere('address.city ILIKE :city', { city: escapeLike(query.city) });
+    }
+    if (query.state) {
+      qb.andWhere('UPPER(address.state) = :state', {
+        state: query.state.toUpperCase(),
+      });
+    }
+
+    const total = await qb.getCount();
+
+    qb.select('business.id', 'id');
+    if (query.sort === 'newest') {
+      qb.orderBy('business.createdAt', 'DESC', 'NULLS LAST');
+    } else if (query.sort === 'rating') {
+      qb.addSelect(
+        `(SELECT AVG(e.note) FROM "business-evaluation" e WHERE e."businessId" = business.id)`,
+        'rating',
+      ).orderBy('rating', 'DESC', 'NULLS LAST');
+    } else {
+      qb.orderBy('business.name', 'ASC');
+    }
+    const rows = await qb
+      .addOrderBy('business.id', 'ASC')
+      .offset(skipOf(query))
+      .limit(query.limit)
+      .getRawMany<{ id: string }>();
+    const ids = rows.map((r) => r.id);
+
+    const entities = ids.length
+      ? await this.businessRepository.find({
+          where: { id: In(ids) },
+          relations: { site: true, address: true, categories: true },
+        })
+      : [];
+    const byId = new Map(entities.map((e) => [e.id, e]));
+    const ratings = await this.ratingsOf(ids);
+    return paginated(
+      ids
+        .map((id) => byId.get(id))
+        .filter((b): b is Business => Boolean(b))
+        .map((b) => toPublicBusiness(b, ratings.get(b.id))),
+      total,
+      query,
+    );
+  }
+
+  /** Média e quantidade de avaliações, numa consulta agrupada (sem N+1). */
+  private async ratingsOf(
+    ids: string[],
+  ): Promise<Map<string, { average: number | null; count: number }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.businessRepository.manager.query<
+      { id: string; average: string | null; count: string }[]
+    >(
+      `SELECT "businessId" AS id, AVG(note) AS average, COUNT(*) AS count
+         FROM "business-evaluation" WHERE "businessId" = ANY($1::uuid[])
+        GROUP BY "businessId"`,
+      [ids],
+    );
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        {
+          average:
+            r.average === null ? null : Math.round(Number(r.average) * 10) / 10,
+          count: Number(r.count),
+        },
+      ]),
+    );
+  }
+
+  /** Página pública do negócio: mesmas regras da vitrine. */
+  async findPublic(id: string): Promise<PublicBusiness> {
+    return this.cache.getOrSet(
+      CacheGroups.storefront(),
+      ['business', id],
+      STOREFRONT_TTL,
+      async () => {
+        const [business] = await this.businessRepository.find({
+          where: {
+            id,
+            status: Status.ACTIVE,
+            site: { type: TypeSite.POSTED_PAGE },
+          },
+          relations: { site: true, address: true, categories: true },
+        });
+        if (!business) throw new NotFoundException('Negócio não encontrado');
+        const ratings = await this.ratingsOf([id]);
+        return toPublicBusiness(business, ratings.get(id));
+      },
+    );
+  }
+
+  /** Painel do admin: todos os status (ex.: fila de aprovação), paginado. */
+  async listForAdmin(
+    query: AdminBusinessQueryDto,
+  ): Promise<Paginated<Business>> {
+    const [items, total] = await this.businessRepository.findAndCount({
+      where: query.status ? { status: query.status } : {},
+      relations: { seller: { user: true }, site: true },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        createdAt: true,
+        document: true,
+        seller: { id: true, user: { id: true, name: true, email: true } },
+        site: { id: true, slug: true, type: true },
+      },
+      order: { createdAt: 'ASC' },
+      skip: skipOf(query),
+      take: query.limit,
+    });
+    return paginated(items, total, query);
   }
 
   async findBusinessBySellerId(id: string) {

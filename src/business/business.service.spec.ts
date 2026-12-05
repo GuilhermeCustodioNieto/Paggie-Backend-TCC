@@ -17,6 +17,7 @@ describe('BusinessService.sellerIdOfUser', () => {
       unused,
       unused,
       unused,
+      unused,
     );
     return { service, sellerRepository };
   }

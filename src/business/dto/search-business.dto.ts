@@ -3,12 +3,14 @@ import { Transform } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
 } from 'class-validator';
 import { Gender } from '../entities/gender';
+import { PaginationQueryDto } from '../../common/pagination';
 
 /** Aceita `a,b` ou `?x=a&x=b`. */
 const toList = ({ value }: { value: unknown }): unknown =>
@@ -19,10 +21,11 @@ const toList = ({ value }: { value: unknown }): unknown =>
         .filter(Boolean)
     : value;
 
-export class SearchBusinessDto {
-  @ApiPropertyOptional({
-    description: 'IDs de categoria (separados por vírgula)',
-  })
+export const STOREFRONT_SORTS = ['name', 'newest', 'rating'] as const;
+
+/** Filtros da vitrine (E2.4). */
+export class SearchBusinessDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ description: 'IDs de categoria (vírgula)' })
   @IsOptional()
   @Transform(toList)
   @IsArray()
@@ -36,9 +39,28 @@ export class SearchBusinessDto {
   @IsEnum(Gender, { each: true })
   gender?: Gender[];
 
-  @ApiPropertyOptional({ description: 'Trecho do nome' })
+  @ApiPropertyOptional({ description: 'Trecho do nome ou da descrição' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  @ApiPropertyOptional({
+    description: 'Cidade (exata, sem diferenciar maiúsculas)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  city?: string;
+
+  @ApiPropertyOptional({ description: 'UF' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2)
+  state?: string;
+
+  @ApiPropertyOptional({ enum: STOREFRONT_SORTS, default: 'name' })
+  @IsOptional()
+  @IsIn(STOREFRONT_SORTS)
+  sort?: (typeof STOREFRONT_SORTS)[number];
 }

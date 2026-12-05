@@ -102,7 +102,11 @@ describe('Imagens no storage, não no banco (E1.5)', () => {
       .expect(first.status);
 
     expect(t.storage.objects.size).toBe(1);
-    const res = await t.api().get(`/business/${business.id}`).expect(200);
+    const res = await t
+      .api()
+      .get(`/business/${business.id}/details`)
+      .set(seller.header)
+      .expect(200);
     expect((res.body as { logoUrl: string }).logoUrl).toMatch(
       /\/images\/logo\//,
     );

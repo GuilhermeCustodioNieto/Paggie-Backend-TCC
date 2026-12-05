@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SearchBusinessDto } from './dto/search-business.dto';
+import { AdminBusinessQueryDto } from './dto/admin-business-query.dto';
 import { BusinessService } from './business.service';
 import { CreateBusinessDto } from './dto/create-business.dto';
 import { UpdateBusinessDto } from './dto/update-business.dto';
@@ -148,40 +149,50 @@ export class BusinessController {
 
   @Get()
   @Public()
-  @ApiOperation({ summary: 'Lista todos os negócios' })
-  @ApiResponse({
-    status: 200,
-    description: 'Lista de negócios retornada com sucesso.',
-    type: [Business],
+  @ApiOperation({
+    summary: 'Vitrine: negócios ativos com site publicado (paginada)',
   })
-  async findAll() {
-    return await this.businessService.findAll();
+  storefront(@Query() query: SearchBusinessDto) {
+    return this.businessService.storefront(query);
+  }
+
+  /** @deprecated use `GET /business` com os mesmos filtros. */
+  @Get('/search/apply')
+  @Public()
+  @ApiOperation({ summary: 'Obsoleto: use GET /business', deprecated: true })
+  search(@Query() query: SearchBusinessDto) {
+    return this.businessService.storefront(query);
+  }
+
+  @Get('admin/list')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Negócios de todos os status (fila de aprovação)' })
+  listForAdmin(@Query() query: AdminBusinessQueryDto) {
+    return this.businessService.listForAdmin(query);
+  }
+
+  @Get(':id/details')
+  @Roles('SELLER', 'ADMIN')
+  @ApiOperation({ summary: 'Negócio completo para o painel (dono ou ADMIN)' })
+  async findDetails(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.ownership.assert(user, 'business', id);
+    return this.businessService.findOne(id);
   }
 
   @Get(':id')
   @Public()
-  @ApiOperation({ summary: 'Busca um negócio pelo ID' })
-  @ApiParam({ name: 'id', description: 'ID do negócio', type: String })
-  @ApiResponse({
-    status: 200,
-    description: 'Negócio encontrado com sucesso.',
-    type: Business,
+  @ApiOperation({
+    summary: 'Página pública do negócio (sem documento nem endereço completo)',
   })
-  @ApiResponse({ status: 404, description: 'Negócio não encontrado.' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return await this.businessService.findOne(id);
-  }
-
-  @Get('/search/apply')
-  @Public()
-  @ApiOperation({ summary: 'Busca negócios filtrando por categorias e gênero' })
   @ApiResponse({
-    status: 200,
-    description: 'Resultado da busca filtrada.',
-    type: [Business],
+    status: 404,
+    description: 'Inexistente, inativo ou sem site publicado.',
   })
-  async search(@Query() filters: SearchBusinessDto) {
-    return await this.businessService.search(filters);
+  findPublic(@Param('id', ParseUUIDPipe) id: string) {
+    return this.businessService.findPublic(id);
   }
 
   @Get('/sellers-business/:id')

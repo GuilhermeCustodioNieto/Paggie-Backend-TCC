@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SiteService } from './site.service';
+import { RevalidationService } from './revalidation.service';
 import { SiteController } from './site.controller';
 import { Site } from './entities/site.entity';
 import { Business } from '../business/entities/business.entity';
@@ -10,7 +11,7 @@ import { Component } from '../components/entities/component.entity';
 @Module({
   imports: [TypeOrmModule.forFeature([Site, Business, Page, Component])],
   controllers: [SiteController],
-  providers: [SiteService],
-  exports: [SiteService],
+  providers: [SiteService, RevalidationService],
+  exports: [SiteService, RevalidationService],
 })
 export class SiteModule {}

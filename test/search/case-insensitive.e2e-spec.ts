@@ -1,3 +1,5 @@
+import { TypeSite } from '../../src/site/entities/TypeSite';
+import { Status } from '../../src/user/entities/status';
 import { createTestApp, TestApp } from '../support/test-app';
 
 /**
@@ -16,8 +18,13 @@ describe('Buscas textuais sem diferenciar maiúsculas/minúsculas', () => {
   afterAll(() => t.close());
 
   it('GET /business/search/apply?search= encontra pelo nome', async () => {
-    await t.factories.business({ name: 'Doceria da Ana' });
-    await t.factories.business({ name: 'Oficina Central' });
+    for (const name of ['Doceria da Ana', 'Oficina Central']) {
+      const business = await t.factories.business({
+        name,
+        status: Status.ACTIVE,
+      });
+      await t.factories.site({ business, type: TypeSite.POSTED_PAGE });
+    }
 
     const res = await t
       .api()
@@ -25,7 +32,9 @@ describe('Buscas textuais sem diferenciar maiúsculas/minúsculas', () => {
       .query({ search: 'DOCERIA' })
       .expect(200);
 
-    const names = (res.body as { name: string }[]).map((b) => b.name);
+    const names = (res.body as { items: { name: string }[] }).items.map(
+      (b) => b.name,
+    );
     expect(names).toEqual(['Doceria da Ana']);
   });
 

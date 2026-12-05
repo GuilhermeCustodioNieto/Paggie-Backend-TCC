@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Not, Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { CreateSiteDto } from './dto/create-site.dto';
 import { UpdateSiteDto } from './dto/update-site.dto';
 import { Site } from './entities/site.entity';
@@ -29,6 +29,7 @@ import { slugProblem, uniqueSlug } from './slug';
 import { CacheService } from '../cache/cache.service';
 import { CacheGroups } from '../cache/cache-keys';
 import { ContentInvalidator } from '../cache/content-invalidator';
+import { RevalidationService } from './revalidation.service';
 
 /** Página pronta para o render público (SSR) [F01]. */
 export interface PublicPage {
@@ -58,6 +59,11 @@ export interface PublicPage {
   };
   /** Páginas visíveis, para o menu de navegação. */
   pages: { id: string; title: string; slug: string | null; isIndex: boolean }[];
+  /**
+   * false enquanto o negócio não foi aprovado (UNDER_ANALYSIS): o site abre
+   * pelo link, mas o front marca `noindex` e ele não entra no sitemap.
+   */
+  indexable: boolean;
   updatedAt: string | null;
 }
 
@@ -86,6 +92,7 @@ export class SiteService {
     config: ConfigService,
     private readonly cache: CacheService,
     private readonly invalidator: ContentInvalidator,
+    private readonly revalidation: RevalidationService,
   ) {
     configureSiteUrls({
       baseUrl: config.get<string>('HOST') ?? config.get<string>('SITE_HOST'),
@@ -306,6 +313,7 @@ export class SiteService {
         slug: p.slug,
         isIndex: isIndex(p),
       })),
+      indexable: site.business.status === Status.ACTIVE,
       updatedAt: null,
     };
   }
@@ -326,7 +334,7 @@ export class SiteService {
     const sites = await this.siteRepository.find({
       where: {
         type: TypeSite.POSTED_PAGE,
-        business: { status: Not(Status.BLOCKED) },
+        business: { status: Status.ACTIVE },
       },
       relations: { pages: true, index: true, business: true },
       select: {
@@ -337,15 +345,13 @@ export class SiteService {
         business: { id: true, status: true },
       },
     });
-    return sites
-      .filter((s) => s.business.status !== Status.INACTIVE)
-      .map((s) => ({
-        slug: s.slug,
-        url: s.url,
-        pages: s.pages
-          .filter((p) => isPublicPage(p) && p.id !== s.index?.id && p.slug)
-          .map((p) => p.slug),
-      }));
+    return sites.map((s) => ({
+      slug: s.slug,
+      url: s.url,
+      pages: s.pages
+        .filter((p) => isPublicPage(p) && p.id !== s.index?.id && p.slug)
+        .map((p) => p.slug),
+    }));
   }
 
   /** Troca o endereço do site (formato, reservados e unicidade) [E2.1]. */
@@ -360,6 +366,7 @@ export class SiteService {
     }
     await this.siteRepository.update(id, { slug });
     await this.invalidator.sites([id], true);
+    await this.revalidation.revalidateSlug(site.slug);
     return this.siteRepository.findOneOrFail({ where: { id } });
   }
 
@@ -389,6 +396,7 @@ export class SiteService {
     if (!site) throw new NotFoundException('Site não encontrado');
     const result = await this.siteRepository.delete(id);
     await this.invalidator.sites([id], true);
+    await this.revalidation.revalidateSlug(site.slug);
     return result;
   }
 }
