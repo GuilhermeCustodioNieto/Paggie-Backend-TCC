@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateCartDto } from './dto/create-cart.dto';
 import { UpdateCartDto } from './dto/update-cart.dto';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -40,7 +40,7 @@ export class CartService {
 
   async update(id: string, updateCartDto: UpdateCartDto) {
     const cart = await this.cartRepository.findOne({ where: { id } });
-    if (!cart) throw new Error('Carrinho não encontrado');
+    if (!cart) throw new NotFoundException('Carrinho não encontrado');
 
     this.cartRepository.merge(cart, updateCartDto);
     return this.cartRepository.save(cart);

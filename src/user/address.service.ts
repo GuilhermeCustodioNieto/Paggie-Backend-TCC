@@ -1,5 +1,5 @@
 // adress.service.ts
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Address } from './entities/address.entity';
@@ -26,7 +26,7 @@ export class AddressService {
     const address = this.addressRepository.create({ ...createAddressDto });
     if (createAddressDto.userId) {
       const user = await this.userService.findOne(createAddressDto.userId);
-      if (!user) throw new Error('Usuário não encontrado');
+      if (!user) throw new NotFoundException('Usuário não encontrado');
       address.user = { id: user.id } as User;
     }
 
@@ -35,7 +35,7 @@ export class AddressService {
 
   async update(id: string, updateAddressDto: UpdateAddressDto) {
     const address = await this.addressRepository.findOne({ where: { id } });
-    if (!address) throw new Error('Endereço não encontrado');
+    if (!address) throw new NotFoundException('Endereço não encontrado');
 
     // O id vem da rota; um `id` no body não pode redirecionar a escrita.
     const { id: _ignored, ...data } = updateAddressDto;
@@ -58,7 +58,7 @@ export class AddressService {
   async findAllOfAUser(userId: string) {
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) {
-      throw new Error('Usuário não encontrado');
+      throw new NotFoundException('Usuário não encontrado');
     }
 
     return this.addressRepository.find({
@@ -68,7 +68,7 @@ export class AddressService {
 
   async remove(id: string) {
     const address = await this.addressRepository.findOne({ where: { id } });
-    if (!address) throw new Error('Endereço não encontrado');
+    if (!address) throw new NotFoundException('Endereço não encontrado');
 
     return this.addressRepository.remove(address);
   }
