@@ -38,6 +38,7 @@ import { ComponentDataModule } from './component-data/component-data.module';
 import { PaggieReviewsModule } from './paggie-reviews/paggie-reviews.module';
 import { ProductReviewsModule } from './product-reviews/product-reviews.module';
 import { configModuleOptions } from './config/env.validation';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ import { configModuleOptions } from './config/env.validation';
     ComponentDataModule,
     PaggieReviewsModule,
     ProductReviewsModule,
+    PaymentsModule,
   ],
   providers: [
     // Ordem importa: rate limit → Jwt (popula request.user) → Status → Roles [B02]

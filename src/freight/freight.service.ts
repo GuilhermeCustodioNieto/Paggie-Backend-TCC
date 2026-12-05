@@ -1,71 +1,47 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ProductsService } from '../products/products.service';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { Product } from '../products/entities/product.entity';
 import {
   CalculateFreightDto,
   CalculateFreightResponse,
-  FreightItemDimension,
 } from './dto/calculate-freight.dto';
+import { FreightLine, quoteFreight } from './freight-calculator';
 
 @Injectable()
 export class FreightService {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    @InjectRepository(Product)
+    private readonly products: Repository<Product>,
+  ) {}
 
-  // Regras simples de precificação (poderá ser extraído para config/env)
-  private readonly baseFee = 12; // taxa fixa em BRL
-  private readonly pricePerKg = 5; // por kg
-  private readonly dimensionFactor = 0.02; // (altura x largura) em cm^2 -> BRL
-
+  /** Cotação para a tela do carrinho (sem imagens: só as medidas). */
   async calculate(dto: CalculateFreightDto): Promise<CalculateFreightResponse> {
-    const { cep, productIds } = dto;
+    const { cep, productIds, quantities } = dto;
+    const found = await this.products.find({
+      where: { id: In(productIds) },
+      select: { id: true, height: true, width: true, weight: true },
+    });
+    const byId = new Map(found.map((p) => [p.id, p]));
 
-    // Busca produtos e coleta dimensões/peso
-    const products = await Promise.all(
-      productIds.map(async (id) => {
-        const p = await this.productsService.findOne(id);
-        if (!p) throw new NotFoundException(`Produto ${id} não encontrado`);
-        return p;
-      }),
-    );
+    const lines: FreightLine[] = productIds.map((id, index) => {
+      const product = byId.get(id);
+      if (!product) throw new NotFoundException(`Produto ${id} não encontrado`);
+      return { product, quantity: quantities?.[index] ?? 1 };
+    });
 
-    const items: FreightItemDimension[] = products.map((p) => ({
-      id: p.id,
-      altura: (p as any).altura ?? null,
-      largura: (p as any).largura ?? null,
-      peso: (p as any).peso ?? null,
-    }));
-
-    const totalWeightKg = products.reduce(
-      (acc, p: any) => acc + (Number(p.peso) || 0),
-      0,
-    );
-    const areaSum = products.reduce(
-      (acc, p: any) => acc + (Number(p.altura) || 0) * (Number(p.largura) || 0),
-      0,
-    );
-
-    // Cálculo simples: taxa base + peso + fator de dimensão
-    const price = Number(
-      (
-        this.baseFee +
-        totalWeightKg * this.pricePerKg +
-        (areaSum * this.dimensionFactor) / 10000
-      ).toFixed(2),
-    );
-
-    // Estimativa simples por CEP (mock): capitais (começando por 0-2) 3 dias, outros 5-8
-    const estimatedDeliveryDays = /^[0-2]/.test(cep)
-      ? 3
-      : /^[3-6]/.test(cep)
-        ? 5
-        : 8;
-
+    const quote = quoteFreight(cep, lines);
     return {
       cep,
-      totalWeightKg: Number(totalWeightKg.toFixed(3)),
-      items,
-      price,
+      ...quote,
       currency: 'BRL',
-      estimatedDeliveryDays,
+      items: lines.map(({ product, quantity }) => ({
+        id: product.id,
+        quantity,
+        height: product.height ?? null,
+        width: product.width ?? null,
+        weight: product.weight ?? null,
+      })),
     };
   }
 }

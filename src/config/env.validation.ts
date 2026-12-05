@@ -12,6 +12,7 @@ import {
   Max,
   Min,
   MinLength,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
 
@@ -123,7 +124,13 @@ export class EnvironmentVariables {
   @IsString()
   HOST?: string;
 
-  // Pagamentos (PaymentsModule ainda não está no AppModule — backlog E1.2)
+  /** URL pública da API (sem /api), usada no webhook do Mercado Pago. */
+  @IsOptional()
+  @IsString()
+  API_PUBLIC_URL?: string;
+
+  // Pagamentos (Mercado Pago Checkout Pro). Sem token, o pagamento online fica
+  // indisponível (503) e o checkout segue só pelo WhatsApp.
   @IsOptional()
   @IsString()
   MP_ACCESS_TOKEN?: string;
@@ -131,6 +138,14 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   MP_PUBLIC_KEY?: string;
+
+  /** Segredo da assinatura do webhook (painel do Mercado Pago → Webhooks). */
+  @ValidateIf((env: EnvironmentVariables) => Boolean(env.MP_ACCESS_TOKEN))
+  @IsString()
+  @IsNotEmpty({
+    message: 'MP_WEBHOOK_SECRET é obrigatório com MP_ACCESS_TOKEN',
+  })
+  MP_WEBHOOK_SECRET?: string;
 }
 
 /**

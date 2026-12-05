@@ -9,7 +9,7 @@ import {
   UseFilters,
   ParseUUIDPipe,
 } from '@nestjs/common';
-import { OrdersService } from './orders.service';
+import { CheckoutResult, OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { Order } from './entities/order.entity';
@@ -37,13 +37,21 @@ export class OrdersController {
 
   @Post()
   @UseFilters(new HttpExceptionFilter())
-  @ApiOperation({ summary: 'Cria um novo pedido' })
-  @ApiResponse({ status: 201, description: 'Pedido criado com sucesso.' })
-  @ApiResponse({ status: 400, description: 'Dados inválidos para criação.' })
+  @ApiOperation({
+    summary: 'Fecha o carrinho',
+    description:
+      'Cria um pedido PENDING por negócio do carrinho, com frete e estoque conferidos no servidor. Para TO_ARRANGE devolve o link do WhatsApp de cada vendedor.',
+  })
+  @ApiResponse({ status: 201, description: 'Pedidos criados.' })
+  @ApiResponse({
+    status: 400,
+    description: 'Dados inválidos ou carrinho vazio.',
+  })
+  @ApiResponse({ status: 409, description: 'Estoque insuficiente.' })
   create(
     @CurrentUser() user: AuthUser,
     @Body() createOrderDto: CreateOrderDto,
-  ): Promise<Order> {
+  ): Promise<CheckoutResult> {
     const userId =
       isAdmin(user) && createOrderDto.userId ? createOrderDto.userId : user.sub;
     return this.ordersService.create({ ...createOrderDto, userId });
@@ -58,6 +66,12 @@ export class OrdersController {
   })
   findAll(@CurrentUser() user: AuthUser): Promise<Order[]> {
     return this.ordersService.findAll(isAdmin(user) ? undefined : user.sub);
+  }
+
+  @Get('purchases')
+  @ApiOperation({ summary: 'Histórico de compras do usuário logado' })
+  findPurchases(@CurrentUser() user: AuthUser): Promise<Order[]> {
+    return this.ordersService.findPurchases(user.sub);
   }
 
   @Get(':id')
@@ -93,7 +107,7 @@ export class OrdersController {
   ): Promise<Order> {
     // Status/pagamento: vendedor do negócio ou ADMIN; o comprador não [S15].
     await this.ownership.assert(user, 'orderSeller', id);
-    return this.ordersService.update(id, updateOrderDto);
+    return this.ordersService.update(id, updateOrderDto, user);
   }
 
   @Delete(':id')
@@ -127,7 +141,7 @@ export class OrdersController {
     description: 'Contagem de vendas por vendedor retornada com sucesso.',
   })
   @Roles('ADMIN')
-  countSalesBySeller(): Promise<any> {
+  countSalesBySeller() {
     return this.ordersService.countSalesBySeller();
   }
 }

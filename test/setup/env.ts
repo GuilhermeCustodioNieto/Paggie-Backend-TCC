@@ -21,6 +21,9 @@ export const testEnv: Record<string, string> = {
   MAIL_FROM: 'Paggie <no-reply@paggie.test>',
   SITE_HOST: 'http://localhost:3000',
   HOST: 'http://localhost:3000',
+  API_PUBLIC_URL: 'http://localhost:3333',
+  MP_ACCESS_TOKEN: 'TEST-token-falso',
+  MP_WEBHOOK_SECRET: 'segredo-do-webhook-de-teste',
 };
 
 export function applyTestEnv(): void {

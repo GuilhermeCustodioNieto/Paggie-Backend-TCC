@@ -47,7 +47,11 @@ async function main(): Promise<void> {
 
     writeFileSync(
       join(__dirname, '..', '..', 'docs', 'SCHEMA.md'),
-      render(columns, foreignKeys, migrations.map((m) => m.name)),
+      render(
+        columns,
+        foreignKeys,
+        migrations.map((m) => m.name),
+      ),
     );
     console.log('docs/SCHEMA.md atualizado');
   } finally {

@@ -10,11 +10,15 @@ import { resetDatabase } from './database';
 import { Factories } from './factories';
 import { InMemoryMailer } from './in-memory-mailer';
 import { AuthHelper } from './auth';
+import { FakePaymentGateway } from './fake-payment-gateway';
+import { PAYMENT_GATEWAY } from '../../src/payments/gateway/payment-gateway';
 
 export interface TestApp {
   app: INestApplication;
   dataSource: DataSource;
   mailer: InMemoryMailer;
+  /** Mercado Pago falso: `t.payments.pay({...})` e `t.payments.lastPreference()`. */
+  payments: FakePaymentGateway;
   factories: Factories;
   auth: AuthHelper;
   /** Cliente HTTP já com o prefixo `/api`: `api().get('/users')`. */
@@ -37,10 +41,13 @@ export type ApiClient = Record<Method, (path: string) => request.Test>;
  */
 export async function createTestApp(): Promise<TestApp> {
   const mailer = new InMemoryMailer();
+  const payments = new FakePaymentGateway();
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MailerService)
     .useValue(mailer)
+    .overrideProvider(PAYMENT_GATEWAY)
+    .useValue(payments)
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: ['error'] });
@@ -70,11 +77,13 @@ export async function createTestApp(): Promise<TestApp> {
     app,
     dataSource,
     mailer,
+    payments,
     factories,
     auth,
     api,
     reset: async () => {
       mailer.clear();
+      payments.clear();
       await resetDatabase(dataSource);
     },
     sql: <T>(text: string, params: unknown[] = []) =>

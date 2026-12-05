@@ -1,19 +1,29 @@
 import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
-  BadRequestException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
-import { Order, OrderStatus } from './entities/order.entity';
+import { Order, OrderStatus, PaymentMethod } from './entities/order.entity';
 import { User } from '../user/entities/user.entity';
-import { Cart } from 'src/cart/entities/cart.entity';
-import { CartItem } from 'src/cart-items/entities/cart-item.entity';
-import { OrderItem } from 'src/order-item/entities/order-item.entity';
-import { Address } from 'src/user/entities/address.entity';
-import { Business } from 'src/business/entities/business.entity';
+import { Cart } from '../cart/entities/cart.entity';
+import { CartItem } from '../cart-items/entities/cart-item.entity';
+import { OrderItem } from '../order-item/entities/order-item.entity';
+import { Address } from '../user/entities/address.entity';
+import { Product } from '../products/entities/product.entity';
+import { Business } from '../business/entities/business.entity';
+import { isAdmin, type AuthUser } from '../config/security/auth-user';
+import {
+  assertTransition,
+  buildWhatsAppUrl,
+  CheckoutLine,
+  planCheckout,
+} from './checkout-rules';
 
 /** Só o necessário do comprador: nada de senha, foto ou documentos [S09]. */
 export function toOrderBuyer(user: User | undefined) {
@@ -24,79 +34,155 @@ function withBuyer(order: Order): Order {
   return { ...order, user: toOrderBuyer(order.user) as User } as Order;
 }
 
+export interface CheckoutContact {
+  orderId: string;
+  businessId: string;
+  businessName: string;
+  /** Link do WhatsApp do vendedor (pedidos "a combinar"); null sem telefone. */
+  whatsappUrl: string | null;
+}
+
+export interface CheckoutResult {
+  orders: Order[];
+  contacts: CheckoutContact[];
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
     @InjectRepository(Order) private readonly ordersRepo: Repository<Order>,
-    @InjectRepository(User) private readonly usersRepo: Repository<User>,
-    @InjectRepository(Cart) private readonly cartRepo: Repository<Cart>,
-    @InjectRepository(CartItem)
-    private readonly cartItemRepo: Repository<CartItem>,
-    @InjectRepository(OrderItem)
-    private readonly orderItemRepo: Repository<OrderItem>,
-    @InjectRepository(Address)
-    private readonly addressRepository: Repository<Address>,
-    @InjectRepository(Business)
-    private readonly businessRepository: Repository<Business>,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
-  /** `userId` vem do token (ver controller). Status inicial é sempre PENDING [S15]. */
-  async create(dto: CreateOrderDto & { userId: string }): Promise<Order> {
-    const user = await this.usersRepo.findOne({ where: { id: dto.userId } });
-    if (!user) throw new NotFoundException('Usuário não encontrado');
+  /**
+   * Fecha o carrinho do usuário (`userId` vem do token): um pedido PENDING por
+   * negócio, preço e frete calculados aqui, estoque conferido e baixado na
+   * mesma transação, com os produtos travados (FOR UPDATE) [B05, B06, S15].
+   */
+  async create(
+    dto: CreateOrderDto & { userId: string },
+  ): Promise<CheckoutResult> {
+    const created = await this.dataSource.transaction(async (manager) => {
+      const user = await manager.findOne(User, { where: { id: dto.userId } });
+      if (!user) throw new NotFoundException('Usuário não encontrado');
 
-    const address = await this.addressRepository.findOne({
-      where: { id: dto.addressId, user: { id: user.id } },
+      const address = await manager.findOne(Address, {
+        where: { id: dto.addressId, user: { id: user.id } },
+      });
+      if (!address) throw new NotFoundException('Endereço não encontrado');
+      const cep = address.zipCode.replace(/\D/g, '');
+
+      const cart = await manager.findOne(Cart, {
+        where: { user: { id: user.id } },
+        relations: ['items'],
+      });
+      const cartItems = cart?.items ?? [];
+      if (!cart || cartItems.length === 0) {
+        throw new BadRequestException('Carrinho vazio');
+      }
+
+      const products = await this.lockProducts(
+        manager,
+        cartItems.map((item) => item.product.id),
+      );
+      const lines: CheckoutLine[] = cartItems.map((item) => {
+        const product = products.get(item.product.id);
+        if (!product) {
+          throw new ConflictException('Um produto do carrinho não existe mais');
+        }
+        return { quantity: item.quantity, product };
+      });
+
+      const orders: Order[] = [];
+      for (const plan of planCheckout(lines, cep)) {
+        const order = manager.create(Order, {
+          user,
+          address,
+          business: { id: plan.businessId } as Business,
+          status: OrderStatus.PENDING,
+          paymentMethod: dto.paymentMethod,
+          freight: plan.freight,
+          totalAmount: plan.totalAmount,
+          items: plan.lines.map((l) =>
+            manager.create(OrderItem, {
+              produto: l.product as Product,
+              quantidade: l.quantity,
+              precoUnitario: Number(l.product.price),
+            }),
+          ),
+        });
+        orders.push(await manager.save(order));
+      }
+
+      for (const line of lines) {
+        await manager.decrement(
+          Product,
+          { id: line.product.id },
+          'quantity',
+          line.quantity,
+        );
+      }
+      await manager.delete(CartItem, { cart: { id: cart.id } });
+
+      return orders;
     });
-    if (!address) throw new NotFoundException('Endereço não encontrado');
 
-    // Busca carrinho e itens do usuário
-    const cart = await this.cartRepo.findOne({
-      where: { user: { id: user.id } },
-      // Precisamos do negócio do produto para preencher order.business
-      relations: ['items', 'items.product', 'items.product.business'],
+    const orders = await Promise.all(created.map((o) => this.findOne(o.id)));
+    return {
+      orders,
+      contacts: await this.contactsFor(orders, dto.paymentMethod),
+    };
+  }
+
+  /** Produtos do carrinho travados até o fim da transação, com o negócio. */
+  private async lockProducts(manager: EntityManager, ids: string[]) {
+    const locked = await manager
+      .getRepository(Product)
+      .createQueryBuilder('product')
+      .innerJoinAndSelect('product.business', 'business')
+      .where({ id: In(ids) })
+      .setLock('pessimistic_write', undefined, ['product'])
+      .getMany();
+    return new Map(locked.map((p) => [p.id, p as CheckoutLine['product']]));
+  }
+
+  private async contactsFor(
+    orders: Order[],
+    paymentMethod: PaymentMethod,
+  ): Promise<CheckoutContact[]> {
+    if (orders.length === 0) return [];
+    const businesses = await this.dataSource.getRepository(Business).find({
+      where: { id: In(orders.map((o) => o.business.id)) },
+      relations: { seller: { user: true } },
+      select: {
+        id: true,
+        name: true,
+        seller: { id: true, user: { id: true, phone: true } },
+      },
     });
-    const items = cart?.items ?? [];
-    if (!cart || items.length === 0)
-      throw new BadRequestException('Carrinho vazio');
+    const byId = new Map(businesses.map((b) => [b.id, b]));
 
-    // Calcula total baseado no carrinho (ignora total vindo do cliente)
-    const productsTotal = items.reduce(
-      (acc, it) => acc + Number(it.unitPrice) * it.quantity,
-      0,
-    );
-    const freight = Number(cart.freight ?? 0);
-    const totalAmount = productsTotal + freight;
-
-    // Monta itens do pedido
-
-    const orderItems = items.map((it) =>
-      this.orderItemRepo.create({
-        produto: it.product,
-        quantidade: it.quantity,
-        precoUnitario: Number(it.unitPrice),
-      }),
-    );
-
-    const business = items[0].product.business;
-
-    // Cria pedido com cascade para salvar itens
-    const order = this.ordersRepo.create({
-      user,
-      totalAmount,
-      paymentMethod: dto.paymentMethod,
-      status: OrderStatus.PENDING,
-      items: orderItems,
-      address: address,
-      business: business,
+    return orders.map((order) => {
+      const business = byId.get(order.business.id);
+      return {
+        orderId: order.id,
+        businessId: order.business.id,
+        businessName: business?.name ?? order.business.name,
+        whatsappUrl:
+          paymentMethod === PaymentMethod.TO_ARRANGE
+            ? buildWhatsAppUrl(business?.seller?.user?.phone, {
+                id: order.id,
+                freight: Number(order.freight),
+                totalAmount: Number(order.totalAmount),
+                items: order.items.map((i) => ({
+                  name: i.produto?.name ?? 'Produto',
+                  quantity: i.quantidade,
+                  unitPrice: Number(i.precoUnitario),
+                })),
+              })
+            : null,
+      };
     });
-    const saved = await this.ordersRepo.save(order);
-    saved.user = toOrderBuyer(user) as User;
-
-    // Esvazia carrinho após criar pedido
-    await this.cartItemRepo.delete({ cart: { id: cart.id } as any });
-
-    return saved;
   }
 
   /**
@@ -123,26 +209,40 @@ export class OrdersService {
     return orders.map((o) => withBuyer(o));
   }
 
+  /** Pedidos feitos pelo usuário (histórico de compras). */
+  async findPurchases(userId: string): Promise<Order[]> {
+    const orders = await this.ordersRepo.find({
+      where: { user: { id: userId } },
+      relations: { items: { produto: true }, business: true, address: true },
+      select: {
+        business: { id: true, name: true },
+      },
+      order: { createdAt: 'DESC' },
+    });
+    return orders;
+  }
+
   async countOrders(): Promise<number> {
     return this.ordersRepo.count();
   }
 
-  async countSalesBySeller(): Promise<any> {
-    const qb = this.ordersRepo
+  async countSalesBySeller(): Promise<
+    { sellerId: string; salesCount: number }[]
+  > {
+    const raw = await this.ordersRepo
       .createQueryBuilder('order')
       // O vendedor é o dono do negócio do pedido (o user do pedido é o comprador).
       .innerJoin('order.business', 'business')
       .innerJoin('business.seller', 'seller')
       .select('seller.id', 'sellerId')
       .addSelect('COUNT(order.id)', 'salesCount')
-      .groupBy('seller.id');
+      .groupBy('seller.id')
+      .getRawMany<{ sellerId: string; salesCount: string }>();
 
-    const rawUnknown = await qb.getRawMany();
-    const raw = rawUnknown as Array<{ sellerId: string; salesCount: string }>;
-
-    return raw.map((r) => {
-      return { sellerId: r.sellerId, salesCount: Number(r.salesCount) };
-    });
+    return raw.map((r) => ({
+      sellerId: r.sellerId,
+      salesCount: Number(r.salesCount),
+    }));
   }
 
   async findOne(id: string): Promise<Order> {
@@ -154,25 +254,85 @@ export class OrdersService {
     return withBuyer(order);
   }
 
-  async update(id: string, dto: UpdateOrderDto): Promise<Order> {
-    const order = await this.findOne(id);
+  /**
+   * Muda status/forma de pagamento respeitando as transições válidas.
+   * Pedido pago pelo Mercado Pago só vira PAID pelo webhook (ou ADMIN).
+   * Cancelar devolve o estoque.
+   */
+  async update(
+    id: string,
+    dto: UpdateOrderDto,
+    actor?: AuthUser,
+  ): Promise<Order> {
+    await this.dataSource.transaction(async (manager) => {
+      const order = await manager.findOne(Order, {
+        where: { id },
+        relations: { items: true },
+        lock: { mode: 'pessimistic_write', tables: ['tb_orders'] },
+      });
+      if (!order) throw new NotFoundException('Pedido não encontrado');
 
-    if (dto.paymentMethod !== undefined) {
-      order.paymentMethod = dto.paymentMethod;
-    }
-    if (dto.status !== undefined) {
-      order.status = dto.status;
-    }
+      if (dto.paymentMethod !== undefined) {
+        if (order.status !== OrderStatus.PENDING) {
+          throw new ConflictException(
+            'A forma de pagamento só muda com o pedido pendente',
+          );
+        }
+        order.paymentMethod = dto.paymentMethod;
+      }
 
-    await this.ordersRepo.update(id, {
-      status: order.status,
-      paymentMethod: order.paymentMethod,
+      if (dto.status !== undefined && dto.status !== order.status) {
+        assertTransition(order.status, dto.status);
+        if (
+          dto.status === OrderStatus.PAID &&
+          order.paymentMethod === PaymentMethod.MERCADO_PAGO &&
+          actor &&
+          !isAdmin(actor)
+        ) {
+          throw new ForbiddenException(
+            'Pagamento pelo Mercado Pago é confirmado automaticamente',
+          );
+        }
+        if (dto.status === OrderStatus.CANCELLED) {
+          await this.restock(manager, order);
+        }
+        order.status = dto.status;
+      }
+
+      await manager.update(Order, id, {
+        status: order.status,
+        paymentMethod: order.paymentMethod,
+      });
     });
-    return order;
+    return this.findOne(id);
+  }
+
+  /** Cancela o pedido devolvendo o estoque (usado também pelos pagamentos). */
+  async cancel(manager: EntityManager, orderId: string): Promise<void> {
+    const order = await manager.findOne(Order, {
+      where: { id: orderId },
+      relations: { items: true },
+    });
+    if (!order || order.status === OrderStatus.CANCELLED) return;
+    assertTransition(order.status, OrderStatus.CANCELLED);
+    await this.restock(manager, order);
+    await manager.update(Order, orderId, { status: OrderStatus.CANCELLED });
+  }
+
+  private async restock(manager: EntityManager, order: Order): Promise<void> {
+    for (const item of order.items) {
+      await manager.increment(
+        Product,
+        { id: item.produto.id },
+        'quantity',
+        item.quantidade,
+      );
+    }
   }
 
   async remove(id: string): Promise<void> {
-    const order = await this.findOne(id);
+    const order = await this.ordersRepo.findOne({ where: { id } });
+    if (!order) throw new NotFoundException('Pedido não encontrado');
     await this.ordersRepo.remove(order);
   }
 }

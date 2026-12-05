@@ -3,7 +3,6 @@ import { FreightService } from './freight.service';
 import { CalculateFreightDto } from './dto/calculate-freight.dto';
 import {
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiBody,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -65,9 +64,10 @@ export class FreightController {
                 type: 'string',
                 example: 'f2ecf1f3-4c87-4d93-a91f-86b3c4d9f8c1',
               },
-              altura: { type: 'number', example: 20 },
-              largura: { type: 'number', example: 15 },
-              peso: { type: 'number', example: 1.2 },
+              quantity: { type: 'number', example: 1 },
+              height: { type: 'number', example: 20 },
+              width: { type: 'number', example: 15 },
+              weight: { type: 'number', example: 1.2 },
             },
           },
         },

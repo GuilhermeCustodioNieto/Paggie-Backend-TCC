@@ -42,6 +42,11 @@ export class Payment {
   })
   provider: PaymentProvider;
 
+  /** Agrupa os pedidos pagos juntos; vai como `external_reference` ao MP. */
+  @Index()
+  @Column({ type: 'uuid', name: 'checkout_id' })
+  checkoutId: string;
+
   /** Id da preferência do Checkout Pro. */
   @Index()
   @Column({ type: 'varchar', length: 255, name: 'preference_id' })

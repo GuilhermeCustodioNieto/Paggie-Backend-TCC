@@ -28,6 +28,10 @@ export enum PaymentMethod {
   CREDIT_CARD = 'CREDIT_CARD',
   DEBIT_CARD = 'DEBIT_CARD',
   BOLETO = 'BOLETO',
+  /** Checkout Pro do Mercado Pago (Pix, cartão ou boleto escolhidos lá). */
+  MERCADO_PAGO = 'MERCADO_PAGO',
+  /** Combinado direto com o vendedor pelo WhatsApp. */
+  TO_ARRANGE = 'TO_ARRANGE',
 }
 
 @Entity('tb_orders')
@@ -41,8 +45,13 @@ export class Order {
   @JoinColumn({ name: 'user_id' })
   user: User;
 
+  /** Total = produtos + frete. */
   @Column(decimalColumn({ name: 'total_amount' }))
   totalAmount: number;
+
+  /** Frete deste envio, calculado no servidor [S15/B07]. */
+  @Column(decimalColumn({ default: 0 }))
+  freight: number;
 
   @Column({
     type: 'simple-enum',

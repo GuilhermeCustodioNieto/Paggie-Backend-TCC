@@ -376,17 +376,22 @@ describe('Segurança — dono do recurso', () => {
         .api()
         .post('/orders')
         .set(buyer.header)
-        .send({ addressId: address.id, paymentMethod: 'PIX', status: 'PAID' })
+        .send({
+          addressId: address.id,
+          paymentMethod: 'TO_ARRANGE',
+          status: 'PAID',
+        })
         .expect(400);
 
       const res = await t
         .api()
         .post('/orders')
         .set(buyer.header)
-        .send({ addressId: address.id, paymentMethod: 'PIX' })
+        .send({ addressId: address.id, paymentMethod: 'TO_ARRANGE' })
         .expect(201);
-      expect((res.body as Order).status).toBe(OrderStatus.PENDING);
-      expect((res.body as Order).user).toEqual({
+      const [order] = (res.body as { orders: Order[] }).orders;
+      expect(order.status).toBe(OrderStatus.PENDING);
+      expect(order.user).toEqual({
         id: buyer.user.id,
         name: buyer.user.name,
         email: buyer.user.email,
@@ -401,7 +406,7 @@ describe('Segurança — dono do recurso', () => {
         .api()
         .post('/orders')
         .set(buyer.header)
-        .send({ addressId: theirs.id, paymentMethod: 'PIX' })
+        .send({ addressId: theirs.id, paymentMethod: 'TO_ARRANGE' })
         .expect(404);
     });
 

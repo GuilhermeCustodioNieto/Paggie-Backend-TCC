@@ -7,6 +7,7 @@ import { Business } from '../../src/business/entities/business.entity';
 import { DeliveryMethod } from '../../src/business/entities/delivery-method';
 import { Gender } from '../../src/business/entities/gender';
 import { Cart } from '../../src/cart/entities/cart.entity';
+import { CartItem } from '../../src/cart-items/entities/cart-item.entity';
 import { OrderItem } from '../../src/order-item/entities/order-item.entity';
 import {
   Order,
@@ -222,12 +223,36 @@ export class Factories {
     );
   }
 
+  /** Coloca um produto no carrinho do usuário. */
+  async cartItem(overrides: {
+    user: User;
+    product?: Product;
+    quantity?: number;
+  }): Promise<CartItem> {
+    const product = overrides.product ?? (await this.product());
+    let cart = await this.repo(Cart).findOne({
+      where: { user: { id: overrides.user.id } },
+    });
+    cart ??= await this.repo(Cart).save(
+      this.repo(Cart).create({ user: overrides.user, freight: 0 }),
+    );
+    return this.repo(CartItem).save(
+      this.repo(CartItem).create({
+        cart,
+        product,
+        quantity: overrides.quantity ?? 1,
+        unitPrice: product.price,
+      }),
+    );
+  }
+
   /** Pedido com itens. Por padrão, 1 item de um produto novo do negócio. */
   async order(
     overrides: {
       user?: User;
       business?: Business;
       status?: OrderStatus;
+      paymentMethod?: PaymentMethod;
       items?: { product: Product; quantity: number }[];
     } = {},
   ): Promise<Order> {
@@ -247,7 +272,7 @@ export class Factories {
         business,
         totalAmount,
         status: overrides.status ?? OrderStatus.PENDING,
-        paymentMethod: PaymentMethod.PIX,
+        paymentMethod: overrides.paymentMethod ?? PaymentMethod.TO_ARRANGE,
         address: await this.address({ user }),
       }),
     );

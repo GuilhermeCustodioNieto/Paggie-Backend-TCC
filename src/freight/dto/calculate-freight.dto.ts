@@ -1,9 +1,13 @@
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
+  IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
+  Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -25,7 +29,8 @@ export class CalculateFreightDto {
   // Lista de IDs de produtos (UUIDs)
   @IsArray()
   @ArrayNotEmpty({ message: 'Informe ao menos um produto' })
-  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  @IsUUID('all', { each: true })
   @ApiProperty({
     description: 'Lista de IDs (UUID) dos produtos para cálculo',
     example: [
@@ -37,9 +42,10 @@ export class CalculateFreightDto {
   })
   productIds: string[];
 
-  // Futuro: aceitar quantidades por produto
   @IsOptional()
   @IsArray()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
   @ApiPropertyOptional({
     description:
       'Quantidades correspondentes aos productIds (mesma ordem). Opcional.',
@@ -53,9 +59,10 @@ export class CalculateFreightDto {
 // Resposta do cálculo de frete
 export interface FreightItemDimension {
   id: string;
-  altura?: number | null;
-  largura?: number | null;
-  peso?: number | null;
+  quantity: number;
+  height: number | null;
+  width: number | null;
+  weight: number | null;
 }
 
 export interface CalculateFreightResponse {
