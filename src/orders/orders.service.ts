@@ -222,7 +222,13 @@ export class OrdersService {
   async findPurchases(userId: string): Promise<Order[]> {
     const orders = await this.ordersRepo.find({
       where: { user: { id: userId } },
-      relations: { items: { produto: true }, business: true, address: true },
+      // Imagens e avaliação do item: a tela de compras mostra a foto e só
+      // oferece "Avaliar" para item entregue ainda não avaliado.
+      relations: {
+        items: { produto: { images: true }, review: true },
+        business: true,
+        address: true,
+      },
       select: {
         business: { id: true, name: true },
       },

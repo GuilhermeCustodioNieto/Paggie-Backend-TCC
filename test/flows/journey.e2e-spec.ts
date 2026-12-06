@@ -210,8 +210,13 @@ describe('Jornada completa', () => {
       .get('/orders/purchases')
       .set(bia.header)
       .expect(200);
-    const itemId = (purchases.body as { items: { id: string }[] }[])[0].items[0]
-      .id;
+    const [purchase] = purchases.body as {
+      trackingCode: string;
+      items: { id: string; produto: { images: { url: string }[] } }[];
+    }[];
+    expect(purchase.trackingCode).toBe('AA123456789BR');
+    expect(purchase.items[0].produto.images[0].url).toMatch(/^\/api\/files\//);
+    const itemId = purchase.items[0].id;
     await t
       .api()
       .post('/product-reviews')
