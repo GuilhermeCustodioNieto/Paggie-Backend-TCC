@@ -118,3 +118,27 @@ describe('PaymentsService.checkout', () => {
     );
   });
 });
+
+describe('PaymentsService.publicConfig', () => {
+  const make = (enabled: boolean, publicKey?: string) =>
+    new PaymentsService(
+      { enabled } as never,
+      {} as never,
+      {} as never,
+      { get: () => publicKey } as never,
+    );
+
+  it('informa se o Checkout Pro está ativo, com a chave pública', () => {
+    expect(make(true, 'APP_USR-pub').publicConfig()).toEqual({
+      mercadoPago: true,
+      publicKey: 'APP_USR-pub',
+    });
+  });
+
+  it('desligado: sem chave', () => {
+    expect(make(false, 'APP_USR-pub').publicConfig()).toEqual({
+      mercadoPago: false,
+      publicKey: null,
+    });
+  });
+});

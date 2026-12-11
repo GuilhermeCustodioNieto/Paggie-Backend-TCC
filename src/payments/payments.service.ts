@@ -60,6 +60,17 @@ export class PaymentsService {
     private readonly config: ConfigService,
   ) {}
 
+  /** O front decide entre Checkout Pro e WhatsApp antes de criar pedidos. */
+  publicConfig(): { mercadoPago: boolean; publicKey: string | null } {
+    const enabled = this.gateway.enabled;
+    return {
+      mercadoPago: enabled,
+      publicKey: enabled
+        ? (this.config.get<string>('MP_PUBLIC_KEY') ?? null)
+        : null,
+    };
+  }
+
   /**
    * Abre o Checkout Pro para pedidos pendentes do próprio usuário. Os valores
    * vêm dos pedidos gravados (nunca do cliente).

@@ -34,6 +34,17 @@ export class PaymentsController {
     private readonly config: ConfigService,
   ) {}
 
+  @Public()
+  @Get('config')
+  @ApiOperation({
+    summary: 'Formas de pagamento disponíveis',
+    description:
+      '`mercadoPago: false` → o front fecha o pedido como TO_ARRANGE (WhatsApp).',
+  })
+  paymentConfig() {
+    return this.payments.publicConfig();
+  }
+
   @Post('checkout')
   @ApiBearerAuth('access-token')
   @ApiOperation({

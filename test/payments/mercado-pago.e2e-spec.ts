@@ -199,6 +199,14 @@ describe('Pagamento pelo Mercado Pago (E1.2)', () => {
       .expect(503);
   });
 
+  it('GET /payments/config é público e diz se o Mercado Pago está ativo', async () => {
+    const on = await t.api().get('/payments/config').expect(200);
+    expect(on.body).toMatchObject({ mercadoPago: true });
+    t.payments.enabled = false;
+    const off = await t.api().get('/payments/config').expect(200);
+    expect(off.body).toEqual({ mercadoPago: false, publicKey: null });
+  });
+
   it('status do checkout de outra pessoa → 404', async () => {
     const order = await mpOrder();
     const session = await openCheckout([order.id]);
