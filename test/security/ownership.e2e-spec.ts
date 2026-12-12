@@ -430,16 +430,16 @@ describe('Segurança — dono do recurso', () => {
 
       for (const viewer of [buyer, store.session]) {
         const res = await t.api().get('/orders').set(viewer.header).expect(200);
-        const ids = (res.body as Order[]).map((o) => o.id);
+        const ids = (res.body as { items: Order[] }).items.map((o) => o.id);
         expect(ids).toEqual([mine.id]);
         expect(JSON.stringify(res.body)).not.toContain('password');
       }
 
       const admin = await t.auth.as('ADMIN');
       const all = await t.api().get('/orders').set(admin.header).expect(200);
-      expect((all.body as Order[]).map((o) => o.id).sort()).toEqual(
-        [mine.id, other.id].sort(),
-      );
+      expect(
+        (all.body as { items: Order[] }).items.map((o) => o.id).sort(),
+      ).toEqual([mine.id, other.id].sort());
     });
 
     it('comprador e vendedor leem o pedido; só vendedor/ADMIN mudam status', async () => {

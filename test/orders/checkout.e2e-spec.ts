@@ -264,7 +264,59 @@ describe('Checkout (E1.2)', () => {
       .set(buyer.header)
       .expect(200);
 
-    expect(res.body).toHaveLength(1);
+    expect((res.body as { items: unknown[] }).items).toHaveLength(1);
+    expect(res.body).toMatchObject({ total: 1, page: 1 });
     expect(JSON.stringify(res.body)).not.toContain('password');
+  });
+
+  it('compras e pedidos são paginados no servidor [E1.6]', async () => {
+    for (let i = 0; i < 3; i++) await t.factories.order({ user: buyer.user });
+
+    const first = await t
+      .api()
+      .get('/orders/purchases')
+      .query({ page: 1, limit: 2 })
+      .set(buyer.header)
+      .expect(200);
+    expect(first.body).toMatchObject({ total: 3, totalPages: 2, limit: 2 });
+    expect((first.body as { items: unknown[] }).items).toHaveLength(2);
+
+    const second = await t
+      .api()
+      .get('/orders')
+      .query({ page: 2, limit: 2 })
+      .set(buyer.header)
+      .expect(200);
+    expect((second.body as { items: unknown[] }).items).toHaveLength(1);
+
+    await t
+      .api()
+      .get('/orders')
+      .query({ limit: 1000 })
+      .set(buyer.header)
+      .expect(400);
+  });
+
+  it('resumo de vendas (ADMIN): conta e soma só pedidos pagos, no banco', async () => {
+    const paid = await t.factories.order({ status: OrderStatus.PAID });
+    const delivered = await t.factories.order({
+      status: OrderStatus.DELIVERED,
+    });
+    await t.factories.order({ status: OrderStatus.PENDING });
+    await t.factories.order({ status: OrderStatus.CANCELLED });
+
+    await t.api().get('/orders/stats/summary').set(buyer.header).expect(403);
+    const admin = await t.auth.as('ADMIN');
+    const res = await t
+      .api()
+      .get('/orders/stats/summary')
+      .set(admin.header)
+      .expect(200);
+
+    expect(res.body).toEqual({
+      salesCount: 2,
+      totalTransacted: Number(paid.totalAmount) + Number(delivered.totalAmount),
+      ordersCount: 4,
+    });
   });
 });

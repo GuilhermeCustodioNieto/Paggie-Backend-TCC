@@ -12,6 +12,12 @@ function qbMock(result: unknown) {
     groupBy: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
+    take: jest.fn().mockReturnThis(),
+    getManyAndCount: jest
+      .fn()
+      .mockResolvedValue([result, Array.isArray(result) ? result.length : 0]),
     getRawMany: jest.fn().mockResolvedValue(result),
     getMany: jest.fn().mockResolvedValue(result),
   };
@@ -55,19 +61,47 @@ describe('OrdersService — consultas', () => {
       { id: 'o1', user: { ...buyer, phone: '1' } },
     ]);
 
-    const [order] = await service.findAll('u9');
+    const page = await service.findAll('u9', { page: 1, limit: 20 });
 
     expect(qb.where).toHaveBeenCalledWith(
-      'buyer.id = :viewerId OR sellerUser.id = :viewerId',
+      '(buyer.id = :viewerId OR sellerUser.id = :viewerId)',
       { viewerId: 'u9' },
     );
-    expect(order.user).toEqual({ id: 'u1', name: 'Ana', email: 'a@b.c' });
+    expect(page.items[0].user).toEqual({
+      id: 'u1',
+      name: 'Ana',
+      email: 'a@b.c',
+    });
+    expect(page.total).toBe(1);
   });
 
   it('findAll sem viewer (ADMIN) não filtra', async () => {
     const { service, qb } = setup([]);
-    await service.findAll();
+    await service.findAll(undefined, { page: 1, limit: 20 });
     expect(qb.where).not.toHaveBeenCalled();
+  });
+
+  it('findAll pagina no banco e filtra por status [E1.6]', async () => {
+    const { service, qb } = setup([]);
+
+    const page = await service.findAll(undefined, {
+      page: 3,
+      limit: 10,
+      status: OrderStatus.PAID,
+    });
+
+    expect(qb.skip).toHaveBeenCalledWith(20);
+    expect(qb.take).toHaveBeenCalledWith(10);
+    expect(qb.andWhere).toHaveBeenCalledWith('order.status = :status', {
+      status: OrderStatus.PAID,
+    });
+    expect(page).toEqual({
+      items: [],
+      total: 0,
+      page: 3,
+      limit: 10,
+      totalPages: 1,
+    });
   });
 });
 

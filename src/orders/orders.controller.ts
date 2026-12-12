@@ -8,11 +8,14 @@ import {
   Delete,
   UseFilters,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { CheckoutResult, OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { ShipOrderDto } from './dto/ship-order.dto';
+import { ListOrdersQueryDto } from './dto/list-orders.dto';
+import { Paginated } from '../common/pagination';
 import { Order } from './entities/order.entity';
 import {
   ApiTags,
@@ -65,14 +68,23 @@ export class OrdersController {
     status: 200,
     description: 'Lista de pedidos retornada com sucesso.',
   })
-  findAll(@CurrentUser() user: AuthUser): Promise<Order[]> {
-    return this.ordersService.findAll(isAdmin(user) ? undefined : user.sub);
+  findAll(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListOrdersQueryDto,
+  ): Promise<Paginated<Order>> {
+    return this.ordersService.findAll(
+      isAdmin(user) ? undefined : user.sub,
+      query,
+    );
   }
 
   @Get('purchases')
   @ApiOperation({ summary: 'Histórico de compras do usuário logado' })
-  findPurchases(@CurrentUser() user: AuthUser): Promise<Order[]> {
-    return this.ordersService.findPurchases(user.sub);
+  findPurchases(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListOrdersQueryDto,
+  ): Promise<Paginated<Order>> {
+    return this.ordersService.findPurchases(user.sub, query);
   }
 
   @Get(':id')
@@ -168,6 +180,15 @@ export class OrdersController {
   @Roles('ADMIN')
   getSalesCount(): Promise<number> {
     return this.ordersService.countOrders();
+  }
+
+  @Get('stats/summary')
+  @ApiOperation({
+    summary: 'Resumo de vendas: quantidade e valor dos pedidos pagos',
+  })
+  @Roles('ADMIN')
+  salesSummary() {
+    return this.ordersService.salesSummary();
   }
 
   @Get('stats/sales-by-seller')

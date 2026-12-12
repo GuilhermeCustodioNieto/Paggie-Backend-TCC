@@ -11,6 +11,8 @@ import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { ShipOrderDto } from './dto/ship-order.dto';
+import { ListOrdersQueryDto } from './dto/list-orders.dto';
+import { Paginated, paginated, skipOf } from '../common/pagination';
 import { Order, OrderStatus, PaymentMethod } from './entities/order.entity';
 import { User } from '../user/entities/user.entity';
 import { Cart } from '../cart/entities/cart.entity';
@@ -48,6 +50,12 @@ export interface CheckoutResult {
   orders: Order[];
   contacts: CheckoutContact[];
 }
+
+const SOLD_STATUSES = [
+  OrderStatus.PAID,
+  OrderStatus.SHIPPED,
+  OrderStatus.DELIVERED,
+];
 
 @Injectable()
 export class OrdersService {
@@ -198,7 +206,10 @@ export class OrdersService {
    * ADMIN vê todos; os demais veem os pedidos que fizeram e os recebidos
    * pelos seus negócios [S12].
    */
-  async findAll(viewerId?: string): Promise<Order[]> {
+  async findAll(
+    viewerId: string | undefined,
+    query: ListOrdersQueryDto,
+  ): Promise<Paginated<Order>> {
     const qb = this.ordersRepo
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.items', 'items')
@@ -210,18 +221,35 @@ export class OrdersService {
     if (viewerId) {
       qb.leftJoin('business.seller', 'seller')
         .leftJoin('seller.user', 'sellerUser')
-        .where('buyer.id = :viewerId OR sellerUser.id = :viewerId', {
+        .where('(buyer.id = :viewerId OR sellerUser.id = :viewerId)', {
           viewerId,
         });
     }
-    const orders = await qb.getMany();
-    return orders.map((o) => withBuyer(o));
+    if (query.status) {
+      qb.andWhere('order.status = :status', { status: query.status });
+    }
+    // Com joins 1:N o TypeORM pagina pelos ids distintos (skip/take, não offset/limit).
+    const [orders, total] = await qb
+      .skip(skipOf(query))
+      .take(query.limit)
+      .getManyAndCount();
+    return paginated(
+      orders.map((o) => withBuyer(o)),
+      total,
+      query,
+    );
   }
 
-  /** Pedidos feitos pelo usuário (histórico de compras). */
-  async findPurchases(userId: string): Promise<Order[]> {
-    const orders = await this.ordersRepo.find({
-      where: { user: { id: userId } },
+  /** Pedidos feitos pelo usuário (histórico de compras), paginados. */
+  async findPurchases(
+    userId: string,
+    query: ListOrdersQueryDto,
+  ): Promise<Paginated<Order>> {
+    const [orders, total] = await this.ordersRepo.findAndCount({
+      where: {
+        user: { id: userId },
+        ...(query.status ? { status: query.status } : {}),
+      },
       // Imagens e avaliação do item: a tela de compras mostra a foto e só
       // oferece "Avaliar" para item entregue ainda não avaliado.
       relations: {
@@ -233,8 +261,44 @@ export class OrdersService {
         business: { id: true, name: true },
       },
       order: { createdAt: 'DESC' },
+      skip: skipOf(query),
+      take: query.limit,
     });
-    return orders;
+    return paginated(orders, total, query);
+  }
+
+  /**
+   * Resumo do painel do admin, agregado no banco (a tabela de pedidos é
+   * paginada e não serve para somar). Venda = pedido pago (PAID, SHIPPED,
+   * DELIVERED).
+   */
+  async salesSummary(): Promise<{
+    salesCount: number;
+    totalTransacted: number;
+    ordersCount: number;
+  }> {
+    const row = await this.ordersRepo
+      .createQueryBuilder('order')
+      .select('COUNT(*)', 'ordersCount')
+      .addSelect(
+        'COUNT(*) FILTER (WHERE order.status IN (:...paid))',
+        'salesCount',
+      )
+      .addSelect(
+        'COALESCE(SUM(order.totalAmount) FILTER (WHERE order.status IN (:...paid)), 0)',
+        'totalTransacted',
+      )
+      .setParameter('paid', SOLD_STATUSES)
+      .getRawOne<{
+        ordersCount: string;
+        salesCount: string;
+        totalTransacted: string;
+      }>();
+    return {
+      salesCount: Number(row?.salesCount ?? 0),
+      totalTransacted: Number(row?.totalTransacted ?? 0),
+      ordersCount: Number(row?.ordersCount ?? 0),
+    };
   }
 
   async countOrders(): Promise<number> {
