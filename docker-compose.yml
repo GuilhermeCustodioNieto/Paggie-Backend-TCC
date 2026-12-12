@@ -59,6 +59,19 @@ services:
     volumes:
       - minio_data:/data
 
+  # Caixa de e-mail local: captura os e-mails (código de cadastro, reset de senha)
+  # sem enviá-los. Use SMTP_HOST=localhost e SMTP_PORT=1025; caixa em http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: paggie_mailpit
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+
   # Cria o bucket e libera leitura pública das imagens.
   minio-init:
     image: minio/mc:latest
