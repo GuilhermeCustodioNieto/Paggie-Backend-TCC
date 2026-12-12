@@ -131,6 +131,49 @@ describe('Cache com Redis (E1.6)', () => {
     ).toBe('Nome Novo');
   });
 
+  describe('vitrine e página do negócio', () => {
+    type Listing = { items: { id: string; name: string }[] };
+
+    it('a busca é cacheada por filtro e a segunda leitura vem do cache', async () => {
+      const { business } = await publishedSite();
+      const query = { search: business.name, page: 1, limit: 10 };
+
+      await t.api().get('/business').query(query).expect(200);
+      t.cache.resetStats();
+      const res = await t.api().get('/business').query(query).expect(200);
+
+      expect(t.cache.stats().hits).toBe(1);
+      expect((res.body as Listing).items.map((b) => b.id)).toContain(
+        business.id,
+      );
+
+      // Outro filtro é outra chave.
+      t.cache.resetStats();
+      await t.api().get('/business').query({ search: 'outra' }).expect(200);
+      expect(t.cache.stats().hits).toBe(0);
+    });
+
+    it('editar o negócio invalida a vitrine e a página do negócio', async () => {
+      const { business, seller } = await publishedSite();
+      await t.api().get('/business').expect(200);
+      await t.api().get(`/business/${business.id}`).expect(200);
+
+      await t
+        .api()
+        .patch(`/business/${business.id}`)
+        .set(seller.header)
+        .send({ name: 'Loja Renomeada' })
+        .expect(200);
+
+      const list = await t.api().get('/business').expect(200);
+      expect(
+        (list.body as Listing).items.find((b) => b.id === business.id)?.name,
+      ).toBe('Loja Renomeada');
+      const page = await t.api().get(`/business/${business.id}`).expect(200);
+      expect((page.body as { name: string }).name).toBe('Loja Renomeada');
+    });
+  });
+
   describe('produtos', () => {
     it('compra baixa o estoque e a listagem cacheada do negócio reflete', async () => {
       const buyer = await t.auth.as('COMMON');
