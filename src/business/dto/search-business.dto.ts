@@ -21,7 +21,7 @@ const toList = ({ value }: { value: unknown }): unknown =>
         .filter(Boolean)
     : value;
 
-export const STOREFRONT_SORTS = ['name', 'newest', 'rating'] as const;
+export const STOREFRONT_SORTS = ['name', '-name', 'newest', 'rating'] as const;
 
 /** Filtros da vitrine (E2.4). */
 export class SearchBusinessDto extends PaginationQueryDto {

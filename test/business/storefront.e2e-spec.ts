@@ -140,6 +140,23 @@ describe('Vitrine (E2.4)', () => {
     expect((await list({ search: '%' })).total).toBe(0);
   });
 
+  it('ordena por nome em ordem crescente e decrescente, no banco', async () => {
+    for (const name of ['Bravo', 'Alfa', 'Charlie']) await store(name);
+
+    expect((await list({ sort: 'name' })).items.map((b) => b.name)).toEqual([
+      'Alfa',
+      'Bravo',
+      'Charlie',
+    ]);
+    const desc = await list({ sort: '-name', limit: 2 });
+    expect(desc.items.map((b) => b.name)).toEqual(['Charlie', 'Bravo']);
+    expect(
+      (await list({ sort: '-name', limit: 2, page: 2 })).items.map(
+        (b) => b.name,
+      ),
+    ).toEqual(['Alfa']);
+  });
+
   it('nota média e ordenação por avaliação', async () => {
     const a = await store('A');
     const b = await store('B');

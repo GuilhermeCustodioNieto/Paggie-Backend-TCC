@@ -234,7 +234,7 @@ export class BusinessService {
         'rating',
       ).orderBy('rating', 'DESC', 'NULLS LAST');
     } else {
-      qb.orderBy('business.name', 'ASC');
+      qb.orderBy('business.name', query.sort === '-name' ? 'DESC' : 'ASC');
     }
     const rows = await qb
       .addOrderBy('business.id', 'ASC')
