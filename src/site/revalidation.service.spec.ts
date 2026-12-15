@@ -1,7 +1,7 @@
 import { RevalidationService } from './revalidation.service';
 
 describe('RevalidationService', () => {
-  const fetchMock = jest.fn();
+  const fetchMock = jest.fn<Promise<unknown>, [string, RequestInit]>();
   beforeEach(() => {
     fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200 });
     global.fetch = fetchMock as never;
@@ -34,7 +34,9 @@ describe('RevalidationService', () => {
       'https://front/api/revalidate',
       expect.objectContaining({
         method: 'POST',
-        headers: expect.objectContaining({ 'x-revalidate-secret': 's3cret' }),
+        headers: expect.objectContaining({
+          'x-revalidate-secret': 's3cret',
+        }) as unknown,
         body: JSON.stringify({ tags: ['site:doceria', 'storefront'] }),
       }),
     );
