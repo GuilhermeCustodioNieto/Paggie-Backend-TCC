@@ -75,6 +75,18 @@ describe('OrdersService — consultas', () => {
     expect(page.total).toBe(1);
   });
 
+  it.each([
+    ['sales', 'sellerUser.id = :viewerId'],
+    ['purchases', 'buyer.id = :viewerId'],
+  ] as const)(
+    'findAll scope=%s restringe o lado do usuário',
+    async (scope, where) => {
+      const { service, qb } = setup([]);
+      await service.findAll('u9', { page: 1, limit: 20, scope });
+      expect(qb.where).toHaveBeenCalledWith(where, { viewerId: 'u9' });
+    },
+  );
+
   it('findAll sem viewer (ADMIN) não filtra', async () => {
     const { service, qb } = setup([]);
     await service.findAll(undefined, { page: 1, limit: 20 });

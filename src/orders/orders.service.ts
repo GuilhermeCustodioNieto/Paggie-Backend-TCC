@@ -219,11 +219,15 @@ export class OrdersService {
       .leftJoinAndSelect('order.user', 'buyer')
       .orderBy('order.createdAt', 'DESC');
     if (viewerId) {
+      const where =
+        query.scope === 'sales'
+          ? 'sellerUser.id = :viewerId'
+          : query.scope === 'purchases'
+            ? 'buyer.id = :viewerId'
+            : '(buyer.id = :viewerId OR sellerUser.id = :viewerId)';
       qb.leftJoin('business.seller', 'seller')
         .leftJoin('seller.user', 'sellerUser')
-        .where('(buyer.id = :viewerId OR sellerUser.id = :viewerId)', {
-          viewerId,
-        });
+        .where(where, { viewerId });
     }
     if (query.status) {
       qb.andWhere('order.status = :status', { status: query.status });
