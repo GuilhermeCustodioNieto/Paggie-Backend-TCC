@@ -143,10 +143,16 @@ export class TemplatesService {
         limits,
       });
     }
-    const biggest = Math.max(0, ...pages.map((p) => p.components.length));
+    // Limite de tipos de componente por página (ver PlanLimits).
+    const biggest = Math.max(
+      0,
+      ...pages.map(
+        (p) => new Set(p.components.map((c) => c.componentName)).size,
+      ),
+    );
     if (limits.componentsLimit !== null && biggest > limits.componentsLimit) {
       throw new ForbiddenException({
-        message: `O template tem páginas com ${biggest} componentes; o ${limits.plan} permite ${limits.componentsLimit}.`,
+        message: `O template usa ${biggest} tipos de componente numa página; o ${limits.plan} permite ${limits.componentsLimit}.`,
         code: 'PLAN_LIMIT',
         limits,
       });

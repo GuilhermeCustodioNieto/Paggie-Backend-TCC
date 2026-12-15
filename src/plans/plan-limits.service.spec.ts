@@ -15,34 +15,50 @@ const plan = (componentsLimit: number | null) => ({
   templatesLimit: 1,
 });
 
-describe('PlanLimitsService.assertComponents', () => {
-  it('passa dentro do limite', async () => {
-    const s = service([[{ site_id: 's', count: '2' }], [plan(10)]]);
-    await expect(s.assertComponents('p', 10)).resolves.toBeUndefined();
+const kinds = (n: number) => Array.from({ length: n }, (_, i) => `Tipo${i}`);
+
+describe('PlanLimitsService.assertComponents (tipos por página)', () => {
+  it('muitos elementos de poucos tipos passam', async () => {
+    const s = service([[{ site_id: 's', types: [] }], [plan(10)]]);
+    const names = Array.from({ length: 31 }, (_, i) => `Tipo${i % 5}`);
+    await expect(s.assertComponents('p', names)).resolves.toBeUndefined();
   });
 
-  it('recusa crescer além do limite com código PLAN_LIMIT', async () => {
-    const s = service([[{ site_id: 's', count: '10' }], [plan(10)]]);
-    const error = await s.assertComponents('p', 11).catch((e: unknown) => e);
+  it('recusa um 11º tipo com código PLAN_LIMIT', async () => {
+    const s = service([[{ site_id: 's', types: kinds(10) }], [plan(10)]]);
+    const error = await s
+      .assertComponents('p', kinds(11))
+      .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ForbiddenException);
     expect((error as ForbiddenException).getResponse()).toMatchObject({
       code: 'PLAN_LIMIT',
     });
   });
 
+  it('modo add soma os tipos que a página já tem', async () => {
+    const full = service([[{ site_id: 's', types: kinds(10) }], [plan(10)]]);
+    await expect(
+      full.assertComponents('p', ['Tipo3'], 'add'),
+    ).resolves.toBeUndefined();
+    const again = service([[{ site_id: 's', types: kinds(10) }], [plan(10)]]);
+    await expect(
+      again.assertComponents('p', ['Novo'], 'add'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('depois de um downgrade, salvar sem crescer (ou reduzindo) continua permitido', async () => {
-    const s = service([[{ site_id: 's', count: '15' }], [plan(10)]]);
-    await expect(s.assertComponents('p', 14)).resolves.toBeUndefined();
+    const s = service([[{ site_id: 's', types: kinds(15) }], [plan(10)]]);
+    await expect(s.assertComponents('p', kinds(14))).resolves.toBeUndefined();
   });
 
   it('limite nulo = ilimitado', async () => {
-    const s = service([[{ site_id: 's', count: '0' }], [plan(null)]]);
-    await expect(s.assertComponents('p', 500)).resolves.toBeUndefined();
+    const s = service([[{ site_id: 's', types: null }], [plan(null)]]);
+    await expect(s.assertComponents('p', kinds(500))).resolves.toBeUndefined();
   });
 
   it('vendedor sem plano cai no gratuito', async () => {
-    const s = service([[{ site_id: 's', count: '0' }], [], [plan(10)]]);
-    await expect(s.assertComponents('p', 11)).rejects.toBeInstanceOf(
+    const s = service([[{ site_id: 's', types: [] }], [], [plan(10)]]);
+    await expect(s.assertComponents('p', kinds(11))).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });

@@ -7,7 +7,11 @@ export interface PlanLimits {
   plan: string;
   /** Páginas de cliente por site; null = ilimitado. */
   pagesLimit: number | null;
-  /** Componentes por página; null = ilimitado. */
+  /**
+   * Tipos de componente (componentName) por página; null = ilimitado.
+   * "Acesso a 10 componentes" no plano = 10 tipos, não 10 elementos: os
+   * modelos do cadastro têm de 14 a 31 elementos de 5 tipos.
+   */
   componentsLimit: number | null;
   /** Quantos templates do catálogo o plano libera; null = todos. */
   templatesLimit: number | null;
@@ -67,24 +71,34 @@ export class PlanLimitsService {
     }
   }
 
-  /** `next` = quantidade de componentes que a página terá depois do save. */
-  async assertComponents(pageId: string, next: number): Promise<void> {
+  /**
+   * Confere os tipos de componente da página depois do save.
+   * `replace`: `names` é a página inteira (save em lote);
+   * `add`: `names` entra junto com o que já existe (componente avulso).
+   */
+  async assertComponents(
+    pageId: string,
+    names: string[],
+    mode: 'replace' | 'add' = 'replace',
+  ): Promise<void> {
     const rows = await this.dataSource.query<
-      { site_id: string; count: string }[]
+      { site_id: string; types: string[] | null }[]
     >(
       `SELECT p."siteId" AS site_id,
-              (SELECT COUNT(*) FROM component c WHERE c."pageId" = p.id) AS count
+              ARRAY(SELECT DISTINCT c."componentName" FROM component c
+                     WHERE c."pageId" = p.id) AS types
          FROM tb_page p WHERE p.id = $1`,
       [pageId],
     );
     if (rows.length === 0) return; // página inexistente: quem chamou dá 404
     const limits = await this.forSite(rows[0].site_id);
-    const current = Number(rows[0].count);
-    if (limits.componentsLimit === null || next <= limits.componentsLimit)
-      return;
-    if (next <= current) return; // já estava acima (downgrade): pode reduzir
+    if (limits.componentsLimit === null) return;
+    const current = new Set(rows[0].types ?? []);
+    const next = new Set(mode === 'add' ? [...current, ...names] : names);
+    if (next.size <= limits.componentsLimit) return;
+    if (next.size <= current.size) return; // já estava acima (downgrade): pode reduzir
     throw limitReached(
-      `O ${limits.plan} permite até ${limits.componentsLimit} componentes por página.`,
+      `O ${limits.plan} permite até ${limits.componentsLimit} tipos de componente por página.`,
       limits,
     );
   }

@@ -1,3 +1,4 @@
+import { COMPONENT_NAMES } from '../../src/components/component-names';
 import { TypeSite } from '../../src/site/entities/TypeSite';
 import { pngBuffer } from '../support/images';
 import { createTestApp, TestApp } from '../support/test-app';
@@ -30,7 +31,7 @@ describe('Limites do plano e templates (B10, P3)', () => {
     return { seller, site };
   }
 
-  describe('plano gratuito (3 páginas, 10 componentes por página)', () => {
+  describe('plano gratuito (3 páginas, 10 tipos de componente por página)', () => {
     it('quarta página → 403 com código PLAN_LIMIT', async () => {
       const { seller, site } = await sellerSite();
       const create = (title: string) =>
@@ -50,22 +51,54 @@ describe('Limites do plano e templates (B10, P3)', () => {
       });
     });
 
-    it('11 componentes numa página → 403; 10 passa', async () => {
+    // "Acesso a 10 componentes" = tipos de componente, não quantidade:
+    // os modelos do cadastro têm de 14 a 31 elementos de 5 tipos.
+    const typed = (n: number, kinds: number) =>
+      Array.from({ length: n }, (_, i) =>
+        component(i + 1, { componentName: COMPONENT_NAMES[i % kinds] }),
+      );
+
+    it('página com 31 elementos de 5 tipos (como os modelos) passa no gratuito', async () => {
       const { seller, site } = await sellerSite();
-      const save = (n: number) =>
+      await t
+        .api()
+        .post(`/components/bulk/${site.index.id}`)
+        .set(seller.header)
+        .field('components', JSON.stringify(typed(31, 5)))
+        .expect(201);
+    });
+
+    it('11 tipos de componente numa página → 403; 10 tipos passa', async () => {
+      const { seller, site } = await sellerSite();
+      const save = (kinds: number) =>
         t
           .api()
           .post(`/components/bulk/${site.index.id}`)
           .set(seller.header)
-          .field(
-            'components',
-            JSON.stringify(
-              Array.from({ length: n }, (_, i) => component(i + 1)),
-            ),
-          );
+          .field('components', JSON.stringify(typed(kinds, kinds)));
 
-      await save(11).expect(403);
+      const res = await save(11).expect(403);
+      expect(res.body).toMatchObject({ code: 'PLAN_LIMIT' });
+      expect(JSON.stringify(res.body)).toContain('tipos de componente');
       await save(10).expect(201);
+    });
+
+    it('componente avulso de um 11º tipo → 403; mais um de tipo já usado passa', async () => {
+      const { seller, site } = await sellerSite();
+      await t
+        .api()
+        .post(`/components/bulk/${site.index.id}`)
+        .set(seller.header)
+        .field('components', JSON.stringify(typed(10, 10)))
+        .expect(201);
+      const one = (n: number, componentName: string) =>
+        t
+          .api()
+          .post('/components')
+          .set(seller.header)
+          .send({ ...component(n, { componentName }), pageId: site.index.id });
+      await one(50, COMPONENT_NAMES[3]).expect(201);
+      await one(51, COMPONENT_NAMES[10]).expect(403);
     });
 
     it('plano sem limite (Premium) libera', async () => {

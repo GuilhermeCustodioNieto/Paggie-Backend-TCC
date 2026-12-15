@@ -103,7 +103,10 @@ export class ComponentsService {
     files: Express.Multer.File[] = [],
     expectedVersion?: number,
   ): Promise<BulkSaveResult> {
-    await this.limits.assertComponents(pageId, components.length);
+    await this.limits.assertComponents(
+      pageId,
+      components.map((c) => c.componentName),
+    );
     const byField = new Map(files.map((f) => [f.fieldname, f]));
 
     // Uploads antes da transação (rede fora do lock); desfeitos se ela falhar.
@@ -229,10 +232,11 @@ export class ComponentsService {
   async create(dto: CreateComponentDto, files: Express.Multer.File[] = []) {
     const isNew = !(await this.componentRepository.existsBy({ id: dto.id }));
     if (isNew) {
-      const current = await this.componentRepository.countBy({
-        pageId: dto.pageId,
-      });
-      await this.limits.assertComponents(dto.pageId, current + 1);
+      await this.limits.assertComponents(
+        dto.pageId,
+        [dto.componentName],
+        'add',
+      );
     }
     const byField = new Map(files.map((f) => [f.fieldname, f]));
     await this.componentRepository.upsert(this.toRow(dto, dto.pageId), ['id']);

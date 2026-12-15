@@ -123,13 +123,13 @@ describe('TemplatesService', () => {
     );
   });
 
-  it('template maior que o limite de páginas ou componentes é recusado', async () => {
+  it('template maior que o limite de páginas ou de tipos de componente é recusado', async () => {
     await expect(
       make({ pagesLimit: 0 }).service.apply('s1', 't1', 'u1', false),
     ).rejects.toThrow(ForbiddenException);
     await expect(
       make({ componentsLimit: 1 }).service.apply('s1', 't1', 'u1', false),
-    ).rejects.toThrow(/2 componentes/);
+    ).rejects.toThrow(/2 tipos de componente/);
   });
 
   it('cópia profunda: novos IDs, hierarquia preservada, imagens duplicadas e antigas apagadas', async () => {
