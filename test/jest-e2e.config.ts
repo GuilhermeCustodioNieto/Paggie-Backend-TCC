@@ -27,7 +27,12 @@ const config: Config = {
     global: { statements: 85, branches: 70, functions: 88, lines: 86 },
     './src/auth/': { statements: 95, branches: 80, functions: 95, lines: 95 },
     './src/orders/': { statements: 90, branches: 72, functions: 95, lines: 95 },
-    './src/components/': { statements: 80, branches: 68, functions: 82, lines: 82 },
+    './src/components/': {
+      statements: 80,
+      branches: 68,
+      functions: 82,
+      lines: 82,
+    },
     './src/site/': { statements: 88, branches: 70, functions: 90, lines: 90 },
   },
 };
