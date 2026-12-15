@@ -19,7 +19,12 @@ import { AccessLevel } from 'src/access-level/entities/access-level.entity';
 import { Seller } from 'src/seller/entities/seller.entity';
 import { ImageService } from '../storage/image.service';
 import { PublicUser, toPublicUser } from './user.presenter';
-import { Paginated, paginated, skipOf } from 'src/common/pagination';
+import {
+  MAX_PAGE_SIZE,
+  Paginated,
+  paginated,
+  skipOf,
+} from 'src/common/pagination';
 import { escapeLike } from 'src/common/escape-like';
 import { ListUsersQueryDto } from './dto/list-users.dto';
 import { Status } from './entities/status';
@@ -239,18 +244,22 @@ export class UserService {
   }
 
   // --- FILTROS ---
-  async filterUserByName(name: string): Promise<User[]> {
-    return this.userRepository
+  async filterUserByName(name: string): Promise<PublicUser[]> {
+    const users = await this.userRepository
       .createQueryBuilder('user')
-      .where('user.name ILIKE :name', { name: `%${name}%` })
+      .where('user.name ILIKE :name', { name: `%${escapeLike(name)}%` })
+      .take(MAX_PAGE_SIZE)
       .getMany();
+    return users.map((u) => toPublicUser(u));
   }
 
-  async filterUserByEmail(email: string): Promise<User[]> {
-    return this.userRepository
+  async filterUserByEmail(email: string): Promise<PublicUser[]> {
+    const users = await this.userRepository
       .createQueryBuilder('user')
-      .where('user.email ILIKE :email', { email: `%${email}%` })
+      .where('user.email ILIKE :email', { email: `%${escapeLike(email)}%` })
+      .take(MAX_PAGE_SIZE)
       .getMany();
+    return users.map((u) => toPublicUser(u));
   }
 
   async filterUserByStatus(status: string): Promise<User[]> {

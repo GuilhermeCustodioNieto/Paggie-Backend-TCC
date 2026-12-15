@@ -12,6 +12,7 @@ import { paginated, Paginated, skipOf } from '../common/pagination';
 import { CacheService } from '../cache/cache.service';
 import { CacheGroups } from '../cache/cache-keys';
 import { ContentInvalidator } from '../cache/content-invalidator';
+import { escapeLike } from '../common/escape-like';
 
 /** Produto como a API devolve: imagens como URLs (capa primeiro), sem blobs [B12]. */
 export type ProductView = Omit<Product, 'images' | 'business'> & {
@@ -141,7 +142,9 @@ export class ProductsService {
     const [products, total] = await this.productRepository.findAndCount({
       where: {
         ...(query.businessId ? { business: { id: query.businessId } } : {}),
-        ...(query.search ? { name: ILike(`%${query.search}%`) } : {}),
+        ...(query.search
+          ? { name: ILike(`%${escapeLike(query.search)}%`) }
+          : {}),
       },
       relations: { images: true },
       loadRelationIds: { relations: ['business'] },

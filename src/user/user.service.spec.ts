@@ -40,3 +40,48 @@ describe('UserService.update', () => {
     expect(userRepository.save).toHaveBeenCalled();
   });
 });
+
+describe('UserService.filterUserByName/Email', () => {
+  function make() {
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getMany: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 'u1', name: 'Ana', profilePicture: Buffer.from('x') },
+        ]),
+    };
+    const userRepository = {
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+    };
+    const unused = {} as never;
+    const service = new UserService(
+      userRepository as never,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+    );
+    return { service, qb };
+  }
+
+  it('curingas do LIKE são literais, resultado limitado e sem blob da foto', async () => {
+    const { service, qb } = make();
+    const res = await service.filterUserByEmail('a_b%');
+    expect(qb.where).toHaveBeenCalledWith('user.email ILIKE :email', {
+      email: '%a\\_b\\%%',
+    });
+    expect(qb.take).toHaveBeenCalledWith(100);
+    expect(res[0]).not.toHaveProperty('profilePicture');
+
+    await service.filterUserByName('50%');
+    expect(qb.where).toHaveBeenLastCalledWith('user.name ILIKE :name', {
+      name: '%50\\%%',
+    });
+  });
+});
