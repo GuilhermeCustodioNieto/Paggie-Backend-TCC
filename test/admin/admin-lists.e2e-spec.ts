@@ -102,6 +102,12 @@ describe('Listagens do admin (E1.6)', () => {
     const admins = await get('/users/dashboard', { accessLevel: 'ADMIN' });
     expect(admins.items.map((u) => u.id)).toEqual([admin.user.id]);
 
+    const notAdmins = await get('/users/dashboard', {
+      accessLevel: 'COMMON,SELLER',
+    });
+    expect(notAdmins.total).toBe(3);
+    expect(notAdmins.items.map((u) => u.id)).not.toContain(admin.user.id);
+
     await t
       .api()
       .get('/users/dashboard')

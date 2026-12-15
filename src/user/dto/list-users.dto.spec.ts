@@ -28,7 +28,16 @@ describe('ListUsersQueryDto', () => {
       page: '2',
     });
     expect(errors).toHaveLength(0);
-    expect(dto).toMatchObject({ q: 'maria', page: 2, limit: 20 });
+    expect(dto).toMatchObject({
+      q: 'maria',
+      accessLevel: ['ADMIN'],
+      page: 2,
+      limit: 20,
+    });
+    expect(parse({ accessLevel: 'COMMON,SELLER' }).dto.accessLevel).toEqual([
+      'COMMON',
+      'SELLER',
+    ]);
   });
 });
 

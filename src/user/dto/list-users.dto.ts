@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -13,6 +14,15 @@ import {
 } from 'class-validator';
 import { PaginationQueryDto } from 'src/common/pagination';
 import { Status } from '../entities/status';
+
+/** Aceita `a,b` ou `?x=a&x=b`. */
+const toList = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string'
+    ? value
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean)
+    : value;
 
 const toBoolean = ({ value }: { value: unknown }) =>
   value === 'true' || value === true
@@ -42,10 +52,16 @@ export class ListUsersQueryDto extends PaginationQueryDto {
   @IsBoolean()
   seller?: boolean;
 
-  @ApiPropertyOptional({ enum: ['COMMON', 'SELLER', 'ADMIN'] })
+  @ApiPropertyOptional({
+    enum: ['COMMON', 'SELLER', 'ADMIN'],
+    isArray: true,
+    description: 'Um ou mais níveis (`COMMON,SELLER`)',
+  })
   @IsOptional()
-  @IsIn(['COMMON', 'SELLER', 'ADMIN'])
-  accessLevel?: 'COMMON' | 'SELLER' | 'ADMIN';
+  @Transform(toList)
+  @IsArray()
+  @IsIn(['COMMON', 'SELLER', 'ADMIN'], { each: true })
+  accessLevel?: ('COMMON' | 'SELLER' | 'ADMIN')[];
 }
 
 export class SignupsQueryDto {

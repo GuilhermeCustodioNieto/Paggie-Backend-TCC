@@ -150,8 +150,10 @@ export class UserService {
     if (excludeInactive)
       qb.andWhere('user.status <> :inactive', { inactive: Status.INACTIVE });
     if (q.status) qb.andWhere('user.status = :status', { status: q.status });
-    if (q.accessLevel)
-      qb.andWhere('accessLevel.name = :level', { level: q.accessLevel });
+    if (q.accessLevel?.length)
+      qb.andWhere('accessLevel.name IN (:...levels)', {
+        levels: q.accessLevel,
+      });
     if (q.seller !== undefined)
       qb.andWhere(q.seller ? 'seller.id IS NOT NULL' : 'seller.id IS NULL');
     const term = q.q?.trim();
