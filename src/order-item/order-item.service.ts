@@ -27,13 +27,13 @@ export class OrderItemService {
     const product = await this.productRepository.findOne({
       where: { id: produtoId },
     });
-    if (!product) throw new NotFoundException('Product not found');
+    if (!product) throw new NotFoundException('Produto não encontrado');
     const precoUnitario = Number(product.price);
 
     const order = await this.orderRepository.findOne({
       where: { id: createOrderItemDto.pedidoId },
     });
-    if (!order) throw new NotFoundException('Order not found');
+    if (!order) throw new NotFoundException('Pedido não encontrado');
 
     const item = this.orderItemRepository.create({
       produto: product,
@@ -51,7 +51,7 @@ export class OrderItemService {
 
   async findOne(id: string) {
     const item = await this.orderItemRepository.findOne({ where: { id } });
-    if (!item) throw new NotFoundException('OrderItem not found');
+    if (!item) throw new NotFoundException('Item do pedido não encontrado');
     return item;
   }
 
@@ -63,7 +63,7 @@ export class OrderItemService {
       const product = await this.productRepository.findOne({
         where: { id: produtoId },
       });
-      if (!product) throw new NotFoundException('Product not found');
+      if (!product) throw new NotFoundException('Produto não encontrado');
       item.produto = product;
     }
 
@@ -76,7 +76,7 @@ export class OrderItemService {
 
     // Recalcular preço unitário baseado no produto atual
     const currentProduct = item.produto;
-    if (!currentProduct) throw new NotFoundException('Product not found');
+    if (!currentProduct) throw new NotFoundException('Produto não encontrado');
     item.precoUnitario = Number(currentProduct.price);
 
     return this.orderItemRepository.save(item);
