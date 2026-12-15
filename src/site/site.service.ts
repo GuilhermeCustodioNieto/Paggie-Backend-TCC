@@ -167,8 +167,11 @@ export class SiteService {
   }
 
   /** Tabela do painel admin (formato já usado pelo front). */
-  async findAllOptimized() {
-    const sites = await this.siteRepository.find({
+  async findAllOptimized(query: PaginationQueryDto) {
+    const [sites, total] = await this.siteRepository.findAndCount({
+      order: { slug: 'ASC' },
+      skip: skipOf(query),
+      take: query.limit,
       relations: { business: { seller: { user: true } } },
       select: {
         id: true,
@@ -191,7 +194,7 @@ export class SiteService {
           ? 'Não visível'
           : 'Rascunho';
 
-    return sites.map((s) => ({
+    const rows = sites.map((s) => ({
       id: s.id,
       slug: s.slug,
       url: s.url,
@@ -202,6 +205,7 @@ export class SiteService {
       logoUrl: s.business?.logoUrl ?? null,
       descricao: s.business?.description ?? '',
     }));
+    return paginated(rows, total, query);
   }
 
   /** Site completo para o editor do dono (todas as páginas, inclusive rascunho). */

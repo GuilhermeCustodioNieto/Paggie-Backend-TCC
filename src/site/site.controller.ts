@@ -66,8 +66,8 @@ export class SiteController {
   @Get('find-all-optimized')
   @Roles('ADMIN')
   @ApiOperation({ summary: 'Tabela de sites do painel admin' })
-  findAllOptimized() {
-    return this.siteService.findAllOptimized();
+  findAllOptimized(@Query() query: PaginationQueryDto) {
+    return this.siteService.findAllOptimized(query);
   }
 
   @Get('public/published')

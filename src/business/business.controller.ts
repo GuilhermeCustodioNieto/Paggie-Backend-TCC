@@ -18,7 +18,10 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SearchBusinessDto } from './dto/search-business.dto';
-import { AdminBusinessQueryDto } from './dto/admin-business-query.dto';
+import {
+  AdminBusinessQueryDto,
+  CreatedPerDayQueryDto,
+} from './dto/admin-business-query.dto';
 import { BusinessService } from './business.service';
 import { CreateBusinessDto } from './dto/create-business.dto';
 import { UpdateBusinessDto } from './dto/update-business.dto';
@@ -164,6 +167,20 @@ export class BusinessController {
   @ApiOperation({ summary: 'Obsoleto: use GET /business', deprecated: true })
   search(@Query() query: SearchBusinessDto) {
     return this.businessService.storefront(query);
+  }
+
+  @Get('stats/summary')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Negócios por status (painel do admin)' })
+  summaryForAdmin() {
+    return this.businessService.summaryForAdmin();
+  }
+
+  @Get('stats/created')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Negócios criados por dia nos últimos `days` dias' })
+  createdPerDay(@Query() query: CreatedPerDayQueryDto) {
+    return this.businessService.createdPerDay(query.days);
   }
 
   @Get('admin/list')

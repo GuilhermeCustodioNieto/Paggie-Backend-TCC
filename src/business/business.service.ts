@@ -328,26 +328,143 @@ export class BusinessService {
   }
 
   /** Painel do admin: todos os status (ex.: fila de aprovação), paginado. */
+  /** Painel/fila do admin: todos os status, com contadores, paginado no banco [E1.6]. */
   async listForAdmin(
     query: AdminBusinessQueryDto,
-  ): Promise<Paginated<Business>> {
-    const [items, total] = await this.businessRepository.findAndCount({
-      where: query.status ? { status: query.status } : {},
-      relations: { seller: { user: true }, site: true },
-      select: {
-        id: true,
-        name: true,
-        status: true,
-        createdAt: true,
-        document: true,
-        seller: { id: true, user: { id: true, name: true, email: true } },
-        site: { id: true, slug: true, type: true },
-      },
-      order: { createdAt: 'ASC' },
-      skip: skipOf(query),
-      take: query.limit,
-    });
-    return paginated(items, total, query);
+  ): Promise<
+    Paginated<Business & { reviewsCount: number; reportsCount: number }>
+  > {
+    const qb = this.businessRepository
+      .createQueryBuilder('business')
+      .leftJoin('business.seller', 'seller')
+      .leftJoin('seller.user', 'user')
+      .leftJoin('business.site', 'site')
+      .leftJoin('business.address', 'address')
+      .leftJoin('business.categories', 'category')
+      .select([
+        'business.id',
+        'business.name',
+        'business.status',
+        'business.createdAt',
+        'business.document',
+        'business.description',
+        'business.deliveryMethods',
+        'business.minimumTargetAge',
+        'business.maximumTargetAge',
+        'business.targetGender',
+        'business.logoKey',
+        'seller.id',
+        'user.id',
+        'user.name',
+        'user.email',
+        'site.id',
+        'site.slug',
+        'site.type',
+        'address',
+        'category.id',
+        'category.name',
+      ])
+      .skip(skipOf(query))
+      .take(query.limit);
+
+    if (query.status)
+      qb.andWhere('business.status = :status', { status: query.status });
+    const term = query.q?.trim();
+    if (term)
+      qb.andWhere('business.name ILIKE :term', {
+        term: `%${escapeLike(term)}%`,
+      });
+    if (query.sort === 'oldest') qb.orderBy('business.createdAt', 'ASC');
+    else qb.orderBy('business.name', query.sort === 'name' ? 'ASC' : 'DESC');
+    qb.addOrderBy('business.id', 'ASC');
+
+    const [items, total] = await qb.getManyAndCount();
+    const counts = await this.countsFor(items.map((b) => b.id));
+    return paginated(
+      items.map((b) =>
+        Object.assign(
+          b,
+          counts.get(b.id) ?? { reviewsCount: 0, reportsCount: 0 },
+        ),
+      ),
+      total,
+      query,
+    );
+  }
+
+  /** Avaliações e denúncias por negócio, só dos IDs da página. */
+  private async countsFor(
+    ids: string[],
+  ): Promise<Map<string, { reviewsCount: number; reportsCount: number }>> {
+    const result = new Map<
+      string,
+      { reviewsCount: number; reportsCount: number }
+    >();
+    if (!ids.length) return result;
+    const rows = await this.businessRepository
+      .createQueryBuilder('business')
+      .select('business.id', 'id')
+      .addSelect(
+        (sub) =>
+          sub
+            .select('COUNT(*)')
+            .from('business-evaluation', 'e')
+            .where('e."businessId" = business.id'),
+        'reviews',
+      )
+      .addSelect(
+        (sub) =>
+          sub
+            .select('COUNT(*)')
+            .from('business-report', 'r')
+            .where('r."businessId" = business.id'),
+        'reports',
+      )
+      .where('business.id IN (:...ids)', { ids })
+      .getRawMany<{ id: string; reviews: string; reports: string }>();
+    for (const r of rows)
+      result.set(r.id, {
+        reviewsCount: Number(r.reviews),
+        reportsCount: Number(r.reports),
+      });
+    return result;
+  }
+
+  /** Negócios por status, contados no banco (cartões do painel). */
+  async summaryForAdmin(): Promise<{
+    total: number;
+    byStatus: Record<Status, number>;
+  }> {
+    const rows = await this.businessRepository
+      .createQueryBuilder('business')
+      .select('business.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('business.status')
+      .getRawMany<{ status: Status; count: string }>();
+    const byStatus = Object.fromEntries(
+      Object.values(Status).map((s) => [s, 0]),
+    ) as Record<Status, number>;
+    for (const r of rows) byStatus[r.status] = Number(r.count);
+    return {
+      total: rows.reduce((n, r) => n + Number(r.count), 0),
+      byStatus,
+    };
+  }
+
+  /** Negócios criados por dia nos últimos `days` dias. */
+  async createdPerDay(
+    days: number,
+  ): Promise<{ date: string; count: number }[]> {
+    const since = new Date(Date.now() - days * 24 * 3600 * 1000);
+    const rows = await this.businessRepository
+      .createQueryBuilder('business')
+      .select("TO_CHAR(business.createdAt, 'YYYY-MM-DD')", 'date')
+      .addSelect('COUNT(*)', 'count')
+      .where('business.createdAt >= :since', { since })
+      .groupBy('date')
+      .orderBy('date', 'ASC')
+      .getRawMany<{ date: string; count: string }>();
+    return rows.map((r) => ({ date: r.date, count: Number(r.count) }));
   }
 
   async findBusinessBySellerId(id: string) {
