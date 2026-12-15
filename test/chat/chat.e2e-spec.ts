@@ -121,6 +121,22 @@ describe('Chat cliente ↔ loja (P3)', () => {
     ]);
   });
 
+  it('long-polling sem barra final (como chega pelo proxy do Next) conecta', async () => {
+    const user = await t.auth.as('COMMON');
+    const socket = io(url, {
+      path: SOCKET_PATH,
+      addTrailingSlash: false,
+      auth: { token: user.token },
+      transports: ['polling'],
+      forceNew: true,
+    });
+    sockets.push(socket);
+    await new Promise<void>((resolve, reject) => {
+      socket.once('ready', () => resolve());
+      socket.once('connect_error', reject);
+    });
+  });
+
   it('terceiros não leem nem escrevem; socket sem token é recusado', async () => {
     const { conversationId } = await scenario();
     const intruder = await t.auth.as('COMMON');
