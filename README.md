@@ -1,98 +1,87 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Paggie — API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API do **Paggie**, construtor de sites com e-commerce para micro e pequenos empreendedores: cada negócio ganha um
+site próprio (editor visual), vitrine pública, carrinho, pedidos, chat com clientes e painel de vendas.
+Começou como TCC da equipe Somnium (ETEC Cidade Tiradentes, 2025).
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+O front-end fica em [Paggie-Front-End](https://github.com/GuilhermeCustodioNieto/Paggie-Front-End).
 
-## Description
+## Stack
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+NestJS 11 · TypeScript · TypeORM 0.3 · PostgreSQL 17 · Redis (cache/rate limit, opcional) · JWT · socket.io (chat) ·
+S3 compatível (R2/MinIO) para imagens · Nodemailer · Mercado Pago (opcional) · Swagger · Jest + supertest.
 
-## Project setup
+## Rodando localmente
+
+Requisitos: Node 22+ e Docker.
 
 ```bash
-$ npm install
+npm install
+cp .env.example .env          # preencha JWT_SECRET, ADMIN_* e o SMTP
+docker compose up -d postgres # banco local (POSTGRES_PORT, padrão 5432)
+npm run migration:run
+npm run seed                  # planos, níveis de acesso, categorias
+npm run start:dev             # http://localhost:3333/api  ·  Swagger em /api-docs
 ```
 
-## Compile and run the project
+O primeiro administrador é criado no boot a partir de `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só se ainda não houver nenhum).
 
-```bash
-# development
-$ npm run start
+## Variáveis de ambiente
 
-# watch mode
-$ npm run start:dev
+São validadas ao subir (`src/config/env.validation.ts`); a lista comentada está em `.env.example`.
 
-# production mode
-$ npm run start:prod
-```
+| Grupo | Variáveis |
+|---|---|
+| Servidor | `NODE_ENV`, `APP_PORT`/`PORT`, `TRUST_PROXY`, `SWAGGER_ENABLED`, `CORS_ORIGINS` |
+| Banco | `DATABASE_URL` (`postgres://…`), `DB_SSL`, `DB_SLOW_QUERY_MS`; `POSTGRES_*` só para o container local |
+| Autenticação | `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `ADMIN_NAME/EMAIL/PASSWORD`, `THROTTLE_ENABLED` |
+| E-mail | `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM`, `SITE_HOST` (links dos e-mails) |
+| Sites | `HOST`, `SITES_ROOT_DOMAIN` (subdomínios), `FRONT_REVALIDATE_URL` + `REVALIDATE_SECRET` (ISR do front) |
+| Imagens | `STORAGE_BUCKET/REGION/ENDPOINT/ACCESS_KEY_ID/SECRET_ACCESS_KEY/PUBLIC_URL/FORCE_PATH_STYLE`, `API_PUBLIC_URL` |
+| Cache | `REDIS_URL`, `CACHE_ENABLED`, `CACHE_TTL_SECONDS` — a API funciona com o Redis fora do ar |
+| Pagamento | `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET` — sem eles o checkout é combinado pelo WhatsApp |
 
-## Run tests
+Nunca versione `.env`.
 
-```bash
-# unit tests
-$ npm run test
+## Scripts
 
-# e2e tests
-$ npm run test:e2e
+| Comando | O que faz |
+|---|---|
+| `npm run start:dev` | API com reload |
+| `npm run build` / `npm run start:prod` | build e execução de produção |
+| `npm run lint` | ESLint + Prettier |
+| `npm test` / `npm run test:cov` | testes unitários (`src/**/*.spec.ts`) |
+| `npm run test:infra:up` / `:down` | PostgreSQL, Redis e Mailpit de teste (`docker-compose.test.yml`) |
+| `npm run test:e2e` / `test:e2e:cov` | testes de integração (`test/**/*.e2e-spec.ts`) com pisos de cobertura |
+| `npm run e2e:server` | sobe a API de teste na porta 3334 para o Playwright do front |
+| `npm run migration:generate -- src/migrations/Nome` | gera migration a partir das entidades |
+| `npm run migration:run` / `migration:revert` | aplica / desfaz migrations |
+| `npm run seed` | dados de referência (idempotente) |
+| `npm run db:docs` | regenera `docs/SCHEMA.md` |
+| `npm run images:migrate` | move imagens antigas (`bytea`) para o storage |
 
-# test coverage
-$ npm run test:cov
-```
+Detalhes dos testes (banco descartável, fábricas, autenticação nos testes) em [`test/README.md`](test/README.md).
 
-## Deployment
+## Arquitetura
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Monólito modular NestJS, um módulo por recurso em `src/` (`business`, `site`, `pages`, `components`, `products`,
+`orders`, `cart`, `chat`, `moderation`, `plans`, `payments`, `storage`…).
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+- **Guards globais**, nesta ordem: rate limit → JWT → status do usuário → papel (`@Roles`). Rotas abertas usam
+  `@Public()`; identidade vem sempre do token (`@CurrentUser()`), e a posse de recursos é checada pelo
+  `OwnershipService` (404 se não existe, 403 se é de outro).
+- **Senhas** com scrypt; `password` nunca sai nas respostas. Refresh token e reset de senha deixam de valer ao trocar a senha.
+- **Schema só por migrations** (`src/migrations`); as entidades são a fonte da verdade (`docs/SCHEMA.md`).
+- **Sites públicos** renderizados no servidor pelo front; a API avisa o front (`/api/revalidate`) quando algo publicado muda.
+- **Planos** limitam páginas, tipos de componente por página e templates (`403 code: PLAN_LIMIT`).
+- **Chat** em `/chat/conversations` (REST) + socket.io no namespace `/chat`, path `/api/socket.io`.
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+## Deploy
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Imagem pelo `Dockerfile`; o `docker-entrypoint.sh` roda migrations e seeds no start (desligue com `RUN_MIGRATIONS=false`
+quando houver mais de uma instância). Topologia usada: API no Render, PostgreSQL no Neon, Redis no Upstash, imagens no
+Cloudflare R2, front na Vercel. CI (GitHub Actions) roda lint, build, testes unitários e de integração com PostgreSQL e Redis.
 
-## Resources
+## Licença
 
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Veja [LICENSE](LICENSE).
