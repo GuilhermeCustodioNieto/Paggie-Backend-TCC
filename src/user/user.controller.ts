@@ -40,6 +40,10 @@ import { OwnershipService } from 'src/config/security/ownership.service';
 import { AuthService } from 'src/auth/auth.service';
 import { Status } from './entities/status';
 import { EmailQueryDto } from './dto/email-query.dto';
+import {
+  EmailFilterQueryDto,
+  NameFilterQueryDto,
+} from './dto/filter-query.dto';
 import { ListUsersQueryDto, SignupsQueryDto } from './dto/list-users.dto';
 import { imageUploadOptions } from 'src/config/security/upload.options';
 
@@ -138,16 +142,14 @@ export class UserController {
 
   @Get('filter/name')
   @Roles('ADMIN')
-  @ApiQuery({ name: 'name', required: true })
-  async filterByName(@Query('name') name: string) {
-    return this.userService.filterUserByName(name);
+  async filterByName(@Query() query: NameFilterQueryDto) {
+    return this.userService.filterUserByName(query.name);
   }
 
   @Get('filter/email')
   @Roles('ADMIN')
-  @ApiQuery({ name: 'email', required: true })
-  async filterByEmail(@Query('email') email: string) {
-    return this.userService.filterUserByEmail(email);
+  async filterByEmail(@Query() query: EmailFilterQueryDto) {
+    return this.userService.filterUserByEmail(query.email);
   }
 
   @Get('filter/status')

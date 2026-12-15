@@ -178,3 +178,29 @@ describe('Listagens do admin (E1.6)', () => {
       await t.api().get(path).set(common.header).expect(403);
   });
 });
+
+describe('Filtros de usuário do admin', () => {
+  let t: TestApp;
+  beforeAll(async () => (t = await createTestApp()));
+  beforeEach(() => t.reset());
+  afterAll(() => t.close());
+
+  it('sem o parâmetro é 400; curinga do LIKE é literal', async () => {
+    const admin = await t.auth.as('ADMIN');
+    await t.factories.user({ name: 'Ana 100%' });
+    await t.factories.user({ name: 'Bruno' });
+
+    for (const path of ['/users/filter/name', '/users/filter/email'])
+      await t.api().get(path).set(admin.header).expect(400);
+
+    const res = await t
+      .api()
+      .get('/users/filter/name')
+      .query({ name: '%' })
+      .set(admin.header)
+      .expect(200);
+    expect((res.body as { name: string }[]).map((u) => u.name)).toEqual([
+      'Ana 100%',
+    ]);
+  });
+});
