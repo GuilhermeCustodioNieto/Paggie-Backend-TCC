@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -7,6 +8,7 @@ import {
   Param,
   Delete,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -51,8 +53,8 @@ export class CartController {
   @ApiOperation({ summary: 'Lista todos os carrinhos' })
   @ApiResponse({ status: 200, description: 'Lista de carrinhos', type: [Cart] })
   @Roles('ADMIN')
-  findAll() {
-    return this.cartService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.cartService.findAll(query);
   }
 
   @Get(':id')

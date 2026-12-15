@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -9,6 +10,7 @@ import {
   UploadedFiles,
   UseInterceptors,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { ComponentsService } from './components.service';
 import { CreateComponentDto } from './dto/create-component.dto';
@@ -113,8 +115,8 @@ export class ComponentsController {
     type: [Component],
   })
   @Roles('ADMIN')
-  findAll() {
-    return this.componentsService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.componentsService.findAll(query);
   }
 
   @Get(':id')

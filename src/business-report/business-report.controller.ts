@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -10,6 +11,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { BusinessReportService } from './business-report.service';
 import { CreateBusinessReportDto } from './dto/create-business-report.dto';
@@ -66,8 +68,8 @@ export class BusinessReportController {
     type: [BusinessReport],
   })
   @Roles('ADMIN')
-  async findAll() {
-    return await this.businessReportService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.businessReportService.findAll(query);
   }
 
   @Get(':id')

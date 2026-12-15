@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Delete,
   UseFilters,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { ReportService } from './report.service';
 import { CreateReportDto } from './dto/create-report.dto';
@@ -54,8 +56,8 @@ export class ReportController {
     description: 'Lista de relatórios retornada com sucesso.',
   })
   @Roles('ADMIN')
-  findAll() {
-    return this.reportService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.reportService.findAll(query);
   }
 
   @Get(':id')

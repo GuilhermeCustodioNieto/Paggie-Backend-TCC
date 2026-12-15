@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 import {
   ForbiddenException,
   Injectable,
@@ -56,8 +57,10 @@ export class ReviewService {
     return this.reviewRepo.save(review);
   }
 
-  findAll() {
-    return this.reviewRepo.find({ order: { createdAt: 'DESC' } });
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.reviewRepo, q, {
+      order: { createdAt: 'DESC', id: 'ASC' },
+    });
   }
 
   async findOne(id: string) {

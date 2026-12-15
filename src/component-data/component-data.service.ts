@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 import {
   Injectable,
   NotFoundException,
@@ -67,12 +68,11 @@ export class ComponentDataService {
   // -------------------------------------------------------------------------
   // FIND ALL
   // -------------------------------------------------------------------------
-  async findAll() {
-    const data = await this.componentDataRepository.find({
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.componentDataRepository, q, {
       relations: ['component', 'products'],
+      order: { id: 'ASC' },
     });
-
-    return data;
   }
 
   // -------------------------------------------------------------------------

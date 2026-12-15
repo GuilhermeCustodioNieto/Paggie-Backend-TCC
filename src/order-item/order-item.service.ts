@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -44,8 +45,8 @@ export class OrderItemService {
     return this.orderItemRepository.save(item);
   }
 
-  async findAll() {
-    return this.orderItemRepository.find();
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.orderItemRepository, q, { order: { id: 'ASC' } });
   }
 
   async findOne(id: string) {

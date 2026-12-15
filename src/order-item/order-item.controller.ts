@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Delete,
   UseFilters,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { OrderItemService } from './order-item.service';
 import { CreateOrderItemDto } from './dto/create-order-item.dto';
@@ -59,8 +61,8 @@ export class OrderItemController {
     isArray: true,
   })
   @Roles('ADMIN')
-  async findAll() {
-    return this.orderItemService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.orderItemService.findAll(query);
   }
 
   @Get(':id')

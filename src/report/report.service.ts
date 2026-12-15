@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 import {
   ForbiddenException,
   Injectable,
@@ -55,8 +56,10 @@ export class ReportService {
     return this.reportRepo.save(report);
   }
 
-  findAll() {
-    return this.reportRepo.find({ order: { createdAt: 'DESC' } });
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.reportRepo, q, {
+      order: { createdAt: 'DESC', id: 'ASC' },
+    });
   }
 
   async findOne(id: string) {

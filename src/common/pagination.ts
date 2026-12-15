@@ -1,3 +1,4 @@
+import type { FindManyOptions, ObjectLiteral, Repository } from 'typeorm';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
@@ -45,4 +46,18 @@ export function paginated<T>(
     limit: q.limit,
     totalPages: Math.max(1, Math.ceil(total / q.limit)),
   };
+}
+
+/** `findAndCount` paginado: a página vem do banco, nunca da memória [E1.6]. */
+export async function findPage<T extends ObjectLiteral>(
+  repo: Repository<T>,
+  q: { page: number; limit: number },
+  options: FindManyOptions<T> = {},
+): Promise<Paginated<T>> {
+  const [items, total] = await repo.findAndCount({
+    ...options,
+    skip: skipOf(q),
+    take: q.limit,
+  });
+  return paginated(items, total, q);
 }

@@ -40,6 +40,7 @@ import { OwnershipService } from 'src/config/security/ownership.service';
 import { AuthService } from 'src/auth/auth.service';
 import { Status } from './entities/status';
 import { EmailQueryDto } from './dto/email-query.dto';
+import { ListUsersQueryDto, SignupsQueryDto } from './dto/list-users.dto';
 import { imageUploadOptions } from 'src/config/security/upload.options';
 
 enum AccessLevelName {
@@ -102,15 +103,31 @@ export class UserController {
   @Get()
   @Roles('ADMIN')
   @ApiOperation({ summary: 'Lista todos os usuários' })
-  findAll() {
-    return this.userService.findAll();
+  findAll(@Query() query: ListUsersQueryDto) {
+    return this.userService.findAll(query);
   }
 
   @Get('dashboard')
   @Roles('ADMIN')
-  @ApiOperation({ summary: 'Lista usuários não inativos (dashboard)' })
-  findAllForDashboard() {
-    return this.userService.findAllForDashboard();
+  @ApiOperation({
+    summary: 'Lista usuários não inativos (dashboard), paginada e filtrada',
+  })
+  findAllForDashboard(@Query() query: ListUsersQueryDto) {
+    return this.userService.findAllForDashboard(query);
+  }
+
+  @Get('stats/summary')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Contadores do painel de usuários (sem inativos)' })
+  summary() {
+    return this.userService.summary();
+  }
+
+  @Get('stats/signups')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Cadastros por dia nos últimos `days` dias' })
+  signups(@Query() query: SignupsQueryDto) {
+    return this.userService.signupsPerDay(query.days);
   }
 
   @Get('me')

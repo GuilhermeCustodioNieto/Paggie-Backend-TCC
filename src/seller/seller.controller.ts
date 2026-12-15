@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -10,6 +11,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { SellerService } from './seller.service';
 import { CreateSellerDto } from './dto/create-seller.dto';
@@ -91,8 +93,15 @@ export class SellerController {
     description: 'Lista de vendedores retornada com sucesso.',
     type: [Seller],
   })
-  async findAll() {
-    return this.sellerService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.sellerService.findAll(query);
+  }
+
+  @Get('stats/plans')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Quantidade de vendedores por plano' })
+  countByPlan() {
+    return this.sellerService.countByPlan();
   }
 
   @Get(':id')

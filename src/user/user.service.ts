@@ -19,6 +19,10 @@ import { AccessLevel } from 'src/access-level/entities/access-level.entity';
 import { Seller } from 'src/seller/entities/seller.entity';
 import { ImageService } from '../storage/image.service';
 import { PublicUser, toPublicUser } from './user.presenter';
+import { Paginated, paginated, skipOf } from 'src/common/pagination';
+import { escapeLike } from 'src/common/escape-like';
+import { ListUsersQueryDto } from './dto/list-users.dto';
+import { Status } from './entities/status';
 import { EmailVerificationService } from 'src/email/verification/email-verification.service';
 
 @Injectable()
@@ -119,23 +123,91 @@ export class UserService {
     return toPublicUser(savedUser);
   }
 
-  async findAll(): Promise<PublicUser[]> {
-    const users = await this.userRepository.find({
-      relations: ['accessLevel', 'addresses', 'seller'],
-    });
-    return users.map((u) => toPublicUser(u));
+  /** `GET /users` (ADMIN): todos, paginados, mais recentes primeiro [E1.6]. */
+  findAll(q: ListUsersQueryDto): Promise<Paginated<PublicUser>> {
+    return this.listUsers(q, false);
   }
 
-  // Lista usuários cujo status é diferente de "INACTIVE" (para dashboard)
-  async findAllForDashboard(): Promise<PublicUser[]> {
-    const users = await this.userRepository
+  /** `GET /users/dashboard` (ADMIN): sem inativos, com filtros no banco [E1.6]. */
+  findAllForDashboard(q: ListUsersQueryDto): Promise<Paginated<PublicUser>> {
+    return this.listUsers(q, true);
+  }
+
+  private async listUsers(
+    q: ListUsersQueryDto,
+    excludeInactive: boolean,
+  ): Promise<Paginated<PublicUser>> {
+    const qb = this.userRepository
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.accessLevel', 'accessLevel')
       .leftJoinAndSelect('user.addresses', 'addresses')
       .leftJoinAndSelect('user.seller', 'seller')
-      .where('user.status <> :status', { status: 'INACTIVE' })
-      .getMany();
-    return users.map((u) => toPublicUser(u));
+      .orderBy('user.createdAt', 'DESC')
+      .addOrderBy('user.id', 'ASC')
+      .skip(skipOf(q))
+      .take(q.limit);
+
+    if (excludeInactive)
+      qb.andWhere('user.status <> :inactive', { inactive: Status.INACTIVE });
+    if (q.status) qb.andWhere('user.status = :status', { status: q.status });
+    if (q.accessLevel)
+      qb.andWhere('accessLevel.name = :level', { level: q.accessLevel });
+    if (q.seller !== undefined)
+      qb.andWhere(q.seller ? 'seller.id IS NOT NULL' : 'seller.id IS NULL');
+    const term = q.q?.trim();
+    if (term)
+      qb.andWhere('(user.name ILIKE :term OR user.email ILIKE :term)', {
+        term: `%${escapeLike(term)}%`,
+      });
+
+    const [users, total] = await qb.getManyAndCount();
+    return paginated(
+      users.map((u) => toPublicUser(u)),
+      total,
+      q,
+    );
+  }
+
+  /** Contadores do painel de usuários, calculados no banco (sem inativos). */
+  async summary(): Promise<{
+    total: number;
+    sellers: number;
+    blocked: number;
+    admins: number;
+  }> {
+    const row = await this.userRepository
+      .createQueryBuilder('user')
+      .leftJoin('user.accessLevel', 'accessLevel')
+      .leftJoin('user.seller', 'seller')
+      .select('COUNT(*)', 'total')
+      .addSelect('COUNT(seller.id)', 'sellers')
+      .addSelect('COUNT(*) FILTER (WHERE user.status = :blocked)', 'blocked')
+      .addSelect('COUNT(*) FILTER (WHERE accessLevel.name = :admin)', 'admins')
+      .where('user.status <> :inactive', { inactive: Status.INACTIVE })
+      .setParameters({ blocked: Status.BLOCKED, admin: 'ADMIN' })
+      .getRawOne<Record<string, string>>();
+    return {
+      total: Number(row?.total ?? 0),
+      sellers: Number(row?.sellers ?? 0),
+      blocked: Number(row?.blocked ?? 0),
+      admins: Number(row?.admins ?? 0),
+    };
+  }
+
+  /** Cadastros por dia nos últimos `days` dias, só os dias com cadastro. */
+  async signupsPerDay(
+    days: number,
+  ): Promise<{ date: string; count: number }[]> {
+    const since = new Date(Date.now() - days * 24 * 3600 * 1000);
+    const rows = await this.userRepository
+      .createQueryBuilder('user')
+      .select("TO_CHAR(user.createdAt, 'YYYY-MM-DD')", 'date')
+      .addSelect('COUNT(*)', 'count')
+      .where('user.createdAt >= :since', { since })
+      .groupBy('date')
+      .orderBy('date', 'ASC')
+      .getRawMany<{ date: string; count: string }>();
+    return rows.map((r) => ({ date: r.date, count: Number(r.count) }));
   }
 
   async findOne(id: string): Promise<PublicUser> {

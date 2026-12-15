@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import { SensitiveRateLimit } from 'src/config/security/rate-limit';
 import {
   Controller,
@@ -11,6 +12,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { CurrentUser } from 'src/config/security/current-user.decorator';
 import type { AuthUser } from 'src/config/security/auth-user';
@@ -114,8 +116,8 @@ export class AdminController {
   })
   @ApiResponse({ status: 200, description: 'Lista retornada com sucesso.' })
   @ApiResponse({ status: 403, description: 'Acesso negado.' })
-  async findAll() {
-    return this.adminService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.adminService.findAll(query);
   }
 
   @Get('/dashboard-data')

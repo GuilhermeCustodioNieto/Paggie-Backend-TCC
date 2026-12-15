@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 import {
   ConflictException,
   ForbiddenException,
@@ -249,8 +250,11 @@ export class ComponentsService {
     return this.findOne(dto.id);
   }
 
-  async findAll() {
-    return this.componentRepository.find({ relations: COMPONENT_RELATIONS });
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.componentRepository, q, {
+      relations: COMPONENT_RELATIONS,
+      order: { id: 'ASC' },
+    });
   }
 
   async findOne(id: string) {

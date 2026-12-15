@@ -1,3 +1,4 @@
+import { findPage, Paginated, PaginationQueryDto } from 'src/common/pagination';
 import {
   BadRequestException,
   Injectable,
@@ -85,9 +86,28 @@ export class SellerService {
     return saved;
   }
 
-  async findAll(): Promise<Seller[]> {
-    const sellers = await this.sellerRepository.find({ relations: ['user'] });
-    return sellers.map((seller) => plainToInstance(Seller, seller));
+  async findAll(q: PaginationQueryDto): Promise<Paginated<Seller>> {
+    const page = await findPage(this.sellerRepository, q, {
+      relations: ['user', 'plan'],
+      order: { id: 'ASC' },
+    });
+    return {
+      ...page,
+      items: page.items.map((seller) => plainToInstance(Seller, seller)),
+    };
+  }
+
+  /** Vendedores por plano, contados no banco (gráfico do painel). */
+  async countByPlan(): Promise<{ plan: string; count: number }[]> {
+    const rows = await this.sellerRepository
+      .createQueryBuilder('seller')
+      .leftJoin('seller.plan', 'plan')
+      .select("COALESCE(plan.name, 'Sem plano')", 'plan')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('plan.name')
+      .orderBy('plan.name', 'ASC')
+      .getRawMany<{ plan: string; count: string }>();
+    return rows.map((r) => ({ plan: r.plan, count: Number(r.count) }));
   }
 
   async findOne(id: string): Promise<Seller> {

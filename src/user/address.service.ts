@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 // adress.service.ts
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -44,8 +45,11 @@ export class AddressService {
     return this.addressRepository.save(address);
   }
 
-  findAll() {
-    return this.addressRepository.find({ relations: ['user'] });
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.addressRepository, q, {
+      relations: ['user'],
+      order: { id: 'ASC' },
+    });
   }
 
   findOne(id: string) {

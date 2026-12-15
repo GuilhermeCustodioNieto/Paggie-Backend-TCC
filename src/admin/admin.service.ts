@@ -1,3 +1,4 @@
+import { findPage, Paginated, PaginationQueryDto } from 'src/common/pagination';
 import {
   BadRequestException,
   ForbiddenException,
@@ -99,8 +100,10 @@ export class AdminService implements OnApplicationBootstrap {
     return result as Admin;
   }
 
-  async findAll(): Promise<Admin[]> {
-    return this.adminRepository.find();
+  findAll(q: PaginationQueryDto): Promise<Paginated<Admin>> {
+    return findPage(this.adminRepository, q, {
+      order: { createdAt: 'DESC', id: 'ASC' },
+    });
   }
 
   async findOne(id: string): Promise<Admin> {

@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateCartDto } from './dto/create-cart.dto';
 import { UpdateCartDto } from './dto/update-cart.dto';
@@ -25,9 +26,10 @@ export class CartService {
     return this.cartRepository.save(cart);
   }
 
-  async findAll() {
-    return this.cartRepository.find({
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.cartRepository, q, {
       relations: ['user', 'items', 'items.product'],
+      order: { id: 'ASC' },
     });
   }
 

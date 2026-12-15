@@ -1,3 +1,4 @@
+import { findPage, PaginationQueryDto } from 'src/common/pagination';
 import {
   ConflictException,
   Injectable,
@@ -39,9 +40,10 @@ export class BusinessReportService {
     return this.businessReportRepository.save(report);
   }
 
-  async findAll() {
-    return await this.businessReportRepository.find({
+  findAll(q: PaginationQueryDto) {
+    return findPage(this.businessReportRepository, q, {
       relations: ['business', 'author'],
+      order: { id: 'ASC' },
     });
   }
 

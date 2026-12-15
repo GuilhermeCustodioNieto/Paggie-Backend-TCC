@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Delete,
   UseFilters,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -54,8 +56,8 @@ export class ReviewController {
     status: 200,
     description: 'Lista de avaliações retornada com sucesso.',
   })
-  findAll() {
-    return this.reviewService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.reviewService.findAll(query);
   }
 
   @Get(':id')

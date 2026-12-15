@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Delete,
   UseFilters,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { CartItemsService } from './cart-items.service';
 import { CreateCartItemDto } from './dto/create-cart-item.dto';
@@ -56,8 +58,8 @@ export class CartItemsController {
 
   @Get()
   @Roles('ADMIN')
-  findAll() {
-    return this.cartItemsService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.cartItemsService.findAll(query);
   }
 
   @Get(':itemId')

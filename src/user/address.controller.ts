@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from 'src/common/pagination';
 import {
   Controller,
   Get,
@@ -7,6 +8,7 @@ import {
   Param,
   Delete,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { AddressService } from './address.service';
 import { CreateAddressDto } from './dto/create-address.dto';
@@ -57,8 +59,8 @@ export class AddressController {
     description: 'Lista de endereços retornada com sucesso.',
   })
   @Roles('ADMIN')
-  findAll() {
-    return this.addressService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.addressService.findAll(query);
   }
 
   @Get(':id')
