@@ -44,6 +44,10 @@ async function main(): Promise<void> {
     HOST: front,
     API_PUBLIC_URL: `http://localhost:${port}`,
     CORS_ORIGINS: front,
+    // Revalidação sob demanda do Next (mesmo segredo no playwright.config).
+    FRONT_REVALIDATE_URL: `${front}/api/revalidate`,
+    REVALIDATE_SECRET:
+      process.env.E2E_REVALIDATE_SECRET ?? 'e2e-revalidate-secret-0123456789',
     ADMIN_NAME: 'Admin E2E',
     ADMIN_EMAIL: process.env.E2E_ADMIN_EMAIL ?? 'admin@e2e.paggie.test',
     ADMIN_PASSWORD: process.env.E2E_ADMIN_PASSWORD ?? 'AdminE2E123!',
