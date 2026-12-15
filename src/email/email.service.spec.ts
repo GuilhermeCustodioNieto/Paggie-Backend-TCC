@@ -39,6 +39,9 @@ describe('EmailService', () => {
     expect(mail.html).toContain(
       'https://paggie.test/reset-password?token=a%2Bb%2Fc',
     );
+    expect(mail.text).toContain(
+      'https://paggie.test/reset-password?token=a%2Bb%2Fc',
+    );
   });
 
   it('e-mail desconhecido: mesma resposta e nenhum envio', async () => {
@@ -61,7 +64,11 @@ describe('EmailService', () => {
     const { service, mailer } = make(null);
     const res = await service.sendValidationMail('novo@x.test');
     expect(JSON.stringify(res)).not.toContain('123456');
-    const mail = (mailer.sendMail.mock.calls[0] as [{ html: string }])[0];
+    const mail = (
+      mailer.sendMail.mock.calls[0] as [{ html: string; text: string }]
+    )[0];
     expect(mail.html).toContain('123456');
+    // Leitores só de texto (e filtros de spam) também precisam do código.
+    expect(mail.text).toContain('123456');
   });
 });

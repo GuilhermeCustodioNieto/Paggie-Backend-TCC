@@ -113,7 +113,7 @@ export class EmailService {
       try {
         await this.sendMail(
           'Recuperação de Senha',
-          'Recupere sua senha na Paggie.',
+          `Recupere sua senha na Paggie pelo link (válido por 15 minutos): ${this.config.get('SITE_HOST')}/reset-password?token=${token}\n\nSe você não pediu a troca, ignore este e-mail.`,
           reset.user.email,
           htmlContent,
         );
@@ -190,7 +190,7 @@ export class EmailService {
 
     await this.sendMail(
       'Valide seu email na Paggie',
-      'Use o código enviado.',
+      `Seu código de validação da Paggie é ${validationCode}.\n\nSe você não pediu este código, ignore este e-mail.`,
       targetEmail,
       htmlContent,
     );

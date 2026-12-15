@@ -20,6 +20,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.config.ts",
     "test:e2e:cov": "jest --config ./test/jest-e2e.config.ts --coverage",
     "test:infra:up": "docker compose -f docker-compose.test.yml up -d --wait",
+    "e2e:server": "node -r ts-node/register/transpile-only -r tsconfig-paths/register test/e2e-server.ts",
     "test:infra:down": "docker compose -f docker-compose.test.yml down -v",
     "typeorm": "node -r ts-node/register/transpile-only -r tsconfig-paths/register ./node_modules/typeorm/cli.js -d src/config/database/data-source.ts",
     "migration:generate": "npm run typeorm -- migration:generate -p",

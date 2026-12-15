@@ -29,3 +29,16 @@ services:
       interval: 2s
       timeout: 3s
       retries: 10
+
+  # Caixa de e-mail falsa para os E2E do front (códigos de confirmação).
+  # SMTP em 11025, API/visualização em http://localhost:18025.
+  mailpit-test:
+    image: axllent/mailpit:v1.27
+    container_name: paggie_mailpit_test
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+      MP_MAX_MESSAGES: '500'
+    ports:
+      - '11025:1025'
+      - '18025:8025'
