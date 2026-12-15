@@ -118,4 +118,44 @@ describe('Contrato de todas as rotas (ET.3)', () => {
     }
     expect(bad).toEqual([]);
   });
+
+  it('escritas autenticadas com body vazio e id inexistente nunca dão 500 (comum e admin)', async () => {
+    const user = await t.auth.as('COMMON');
+    const admin = await t.auth.as('ADMIN');
+    const bad: string[] = [];
+    for (const r of routes.filter((x) => !x.isPublic && x.method !== 'get')) {
+      for (const session of [user, admin]) {
+        const res = await t
+          .api()
+          [r.method](r.path)
+          .set(session.header)
+          .send({});
+        if (res.status >= 500 || /"password"/.test(res.text)) {
+          bad.push(
+            `${r.method.toUpperCase()} ${r.path} (${session.user.email.split('@')[0]}) → ${res.status}`,
+          );
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('usuário comum nunca recebe 2xx ao escrever em recurso inexistente de outro', async () => {
+    // Escopo do próprio usuário e idempotentes por definição.
+    const selfScoped = new Set([`DELETE /favorites/${FAKE_UUID}`]);
+    const user = await t.auth.as('COMMON');
+    const ok: string[] = [];
+    for (const r of routes.filter(
+      (x) =>
+        !x.isPublic &&
+        ['patch', 'put', 'delete'].includes(x.method) &&
+        x.path.includes(FAKE_UUID),
+    )) {
+      if (selfScoped.has(`${r.method.toUpperCase()} ${r.path}`)) continue;
+      const res = await t.api()[r.method](r.path).set(user.header).send({});
+      if (res.status < 300)
+        ok.push(`${r.method.toUpperCase()} ${r.path} → ${res.status}`);
+    }
+    expect(ok).toEqual([]);
+  });
 });
