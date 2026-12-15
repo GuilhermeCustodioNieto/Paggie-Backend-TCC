@@ -21,9 +21,14 @@ const config: Config = {
     '!src/**/*.module.ts',
     '!src/**/*.spec.ts',
   ],
-  // Piso de catraca: suba ao ganhar cobertura, nunca baixe. Metas finais no ET.5.
+  // Catraca (ET.5): suba ao ganhar cobertura, nunca baixe. Meta: ≥ 80% nos
+  // módulos críticos e ≥ 60% global — medido em 2026-12-15 (global ~88%).
   coverageThreshold: {
-    global: { statements: 80, branches: 66, functions: 71, lines: 80 },
+    global: { statements: 85, branches: 70, functions: 88, lines: 86 },
+    './src/auth/': { statements: 95, branches: 80, functions: 95, lines: 95 },
+    './src/orders/': { statements: 90, branches: 72, functions: 95, lines: 95 },
+    './src/components/': { statements: 80, branches: 68, functions: 82, lines: 82 },
+    './src/site/': { statements: 88, branches: 70, functions: 90, lines: 90 },
   },
 };
 
