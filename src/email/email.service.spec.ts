@@ -31,7 +31,7 @@ describe('EmailService', () => {
     );
     const mail = (
       mailer.sendMail.mock.calls[0] as [
-        { to: string; html: string; from: string },
+        { to: string; html: string; from: string; text: string },
       ]
     )[0];
     expect(mail.to).toBe('ana@x.test');
