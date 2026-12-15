@@ -1,3 +1,4 @@
+import { HasSafeLinks } from '../../common/safe-href';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
@@ -30,6 +31,7 @@ export class ComponentDataInputDto {
 
   @IsOptional()
   @IsObject()
+  @HasSafeLinks()
   props?: Record<string, any>;
 
   @IsOptional()
@@ -117,6 +119,7 @@ export class CreateComponentDto {
 
   @IsOptional()
   @IsObject()
+  @HasSafeLinks()
   @ApiPropertyOptional({
     example: {
       color: '#ffffff',

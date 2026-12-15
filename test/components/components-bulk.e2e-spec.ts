@@ -73,6 +73,30 @@ describe('POST /components/bulk/:pageId', () => {
     expect(saved[0].props).toEqual({ text: 'Olá' });
   });
 
+  it('recusa link com javascript:/data: (XSS no site público) e não apaga nada', async () => {
+    const page = await ownedPage();
+    const kept = component({ y: 1 });
+    await bulk(page.id, [kept]).expect(201);
+
+    for (const href of [
+      'javascript:alert(document.cookie)',
+      'data:text/html,x',
+    ]) {
+      const res = await bulk(page.id, [
+        component({ componentName: 'CustomLink', props: { label: 'x', href } }),
+      ]).expect(400);
+      expect(JSON.stringify(res.body)).toContain('Link inválido');
+    }
+    expect((await componentsOf(page.id)).map((c) => c.id)).toEqual([kept.id]);
+
+    await bulk(page.id, [
+      component({
+        componentName: 'CustomLink',
+        props: { label: 'Fale conosco', href: 'https://wa.me/5511999999999' },
+      }),
+    ]).expect(201);
+  });
+
   it('atualiza os existentes e apaga os que não vieram no body', async () => {
     const page = await ownedPage();
     const keep = component({ y: 1 });
